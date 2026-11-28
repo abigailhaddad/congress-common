@@ -15,7 +15,10 @@ from zoneinfo import ZoneInfo
 from . import congress, committees
 from .checks import adds_to, short_title
 from .markdown import TITLE_MAX, esc, link, truncate
+from .text import TEXT
 
+T = TEXT["upcoming"]          # every word below is in text.yaml (upcoming)
+HEADING = T["heading"]        # "Coming up": each pipeline's email and full list use it as the section heading
 EASTERN = ZoneInfo("America/New_York")
 
 
@@ -49,10 +52,10 @@ def meeting_kind(m: dict) -> str:
     t = str(m.get("type") or "").lower()
     title = (m.get("title") or "").lower()
     if "markup" in t or "business meeting" in t or title.startswith("business meeting") or "markup" in title:
-        return "markup"
+        return T["kind_markup"]
     if "nomination" in title:
-        return "nomination hearing"
-    return "hearing" if "hearing" in t else "meeting"
+        return T["kind_nomination"]
+    return T["kind_hearing"] if "hearing" in t else T["kind_meeting"]
 
 
 def meeting_desc(m: dict, bills_by_label: dict | None = None, in_scope=None) -> str:
@@ -62,8 +65,8 @@ def meeting_desc(m: dict, bills_by_label: dict | None = None, in_scope=None) -> 
     title = " ".join((m.get("title") or "").split())
     title = title.strip(" “”\"").rstrip(".").strip(" “”\"")                           # titles quoted in the listing
     title = re.sub(r"(?i)^(oversight )?hearings? to examine (?:the )?",
-                   lambda m: ("Oversight hearing on " if m.group(1) else "Hearing on "), title)   # Senate listing style
-    title = re.sub(r"(?i)^business meeting to consider ", "Markup of ", title)
+                   lambda m: (T["oversight_hearing_on"] if m.group(1) else T["hearing_on"]), title)   # Senate listing style
+    title = re.sub(r"(?i)^business meeting to consider ", T["markup_of"], title)
     if len(title) <= TITLE_MAX:
         return title
     in_scope = in_scope or (lambda text: False)
@@ -78,13 +81,15 @@ def meeting_desc(m: dict, bills_by_label: dict | None = None, in_scope=None) -> 
                 hits.append(label)
     if not hits:
         hits = screen_hits                               # none kept: the bills whose own words match the screen
-    noms = [f"{n.group(1)} to be {truncate(n.group(2), 70)}" for n in NOMINEE.finditer(title) if in_scope(n.group(0))]
+    noms = [T["nominee"].format(name=n.group(1), office=truncate(n.group(2), 70))
+            for n in NOMINEE.finditer(title) if in_scope(n.group(0))]
     kind = meeting_kind(m)
     if hits or noms:
         what = hits + noms
-        joined = what[0] if len(what) == 1 else ", ".join(what[:-1]) + " and " + what[-1]
-        head = "Markup including" if kind == "markup" else "Nomination hearing including" if noms and not hits else "Including"
-        return f"{head} {joined}"
+        joined = what[0] if len(what) == 1 else ", ".join(what[:-1]) + T["and"] + what[-1]
+        head = ("markup_including" if kind == T["kind_markup"] else "nomination_hearing_including" if noms and not hits
+                else "including")
+        return T[head].format(what=joined)
     return truncate(title)
 
 
@@ -120,10 +125,9 @@ def coming_up_block(x: dict, summary: str, in_scope=None) -> list[str]:
     if x["kind"] == "meeting":
         d = dt.date.fromisoformat(x["date"])
         com, sub = committee_short(x["committees"][0] if x.get("committees") else (x.get("chamber") or ""))
-        note = ("joint subcommittee hearing" if x.get("joint") and sub else "joint hearing" if x.get("joint")
-                else "subcommittee hearing" if sub else "")
-        if note and meeting_kind(x) != "hearing":
-            note = note.replace("hearing", meeting_kind(x))
+        note = ("joint_subcommittee" if x.get("joint") and sub else "joint" if x.get("joint")
+                else "subcommittee" if sub else "")
+        note = T[note].format(kind=meeting_kind(x)) if note else ""     # "joint hearing", "subcommittee markup"
         kind = meeting_kind(x).capitalize()
         desc = meeting_desc(x, None, in_scope)
         says_kind = desc.lower().startswith(("markup", "nomination", "hearing", "oversight hearing", "including"))
@@ -135,7 +139,8 @@ def coming_up_block(x: dict, summary: str, in_scope=None) -> list[str]:
     else:
         w = dt.date.fromisoformat(x["floor_week"])
         st = short_title(x)
-        line = f"- Week of {w:%b} {w.day} · House floor · {link(x['label'], x['url'])}" + (f" {esc(st)}" if st else "")
+        line = (f"- {T['floor_week'].format(date=f'{w:%b} {w.day}')} · {T['house_floor']} · {link(x['label'], x['url'])}"
+                + (f" {esc(st)}" if st else ""))
         if st and not adds_to(summary, st):
             return [line]
     if not summary:
@@ -159,7 +164,7 @@ def upcoming_meetings(ms: list[dict], as_of: dt.datetime, excluded: dict, days: 
         if not (today < when.date() <= today + dt.timedelta(days=days)):
             continue
         if str(m.get("meetingStatus") or "").lower() != "scheduled":
-            excluded["Coming up: meeting not Scheduled"] = excluded.get("Coming up: meeting not Scheduled", 0) + 1
+            excluded[T["excluded_not_scheduled"]] = excluded.get(T["excluded_not_scheduled"], 0) + 1
             continue
         out.append(meeting_item(m, when))
     return out
@@ -228,17 +233,17 @@ def due(items: list[dict], as_of: dt.datetime | None, shown: set | None = None) 
 # ---------------------------------------------------------------- the record in the full list
 
 def record_header(as_of: dt.datetime | None, rechecked: str | None) -> list[str]:
-    stamp = as_of.astimezone(EASTERN).strftime("%Y-%m-%d %H:%M %Z") if as_of else "unknown"
-    return ["", "## Coming up", "",
-            f"Queried live from Congress.gov committee meetings and the House floor schedule as of {stamp}"
-            + (f"; meeting status re-checked {rechecked}" if rechecked else "") + ".", ""]
+    stamp = as_of.astimezone(EASTERN).strftime("%Y-%m-%d %H:%M %Z") if as_of else T["record_unknown_time"]
+    return ["", f"## {HEADING}", "",
+            T["record_source"].format(stamp=stamp, rechecked=T["record_rechecked"].format(stamp=rechecked) if rechecked else ""),
+            ""]
 
 
 def record_line(x: dict, in_email: bool, tail: str = "", in_scope=None) -> str:
     """One Coming up item in the full list: date, link, status, whether the email showed it, then `tail`
     (the pipeline's own notes, already escaped)."""
-    when = x.get("date") or "week of " + str(x.get("floor_week"))
+    when = x.get("date") or T["record_week_of"].format(week=x.get("floor_week"))
     what = x.get("label") or meeting_desc(x, None, in_scope)
-    status = x.get("status") or "on the House floor schedule"
-    shown = "in the email" if in_email else "not in the email"
-    return f"- {when} · {link(what, x['url'])} · status: {esc(status)} · {shown} · " + tail
+    status = x.get("status") or T["record_floor_status"]
+    shown = T["record_in_email"] if in_email else T["record_not_in_email"]
+    return f"- {when} · {link(what, x['url'])} · {T['record_status'].format(status=esc(status))} · {shown} · " + tail

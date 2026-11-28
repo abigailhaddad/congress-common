@@ -24,7 +24,9 @@ from __future__ import annotations
 import re
 
 from . import committees
+from .text import TEXT, head
 
+T = TEXT["actions"]           # every phrase below is in text.yaml (actions)
 MAX_LINES = 2
 
 CR_CITE = re.compile(r"\s*\((?:[^()]*\bCR\s+[HSDE]\d[^()]*)\)")      # "(consideration: CR H6270-6273)"
@@ -96,17 +98,17 @@ def _committee(a: dict, chamber: str) -> str:
     if not name:
         return ""
     full = name if re.match(r"(House|Senate|Joint) ", name) else f"{chamber} {name}"
-    return committees.short(full)[0] + (" and other committees" if more else "")
+    return committees.short(full)[0] + (T["other_committees"] if more else "")
 
 
 def _vote(t: str) -> str:
     if re.search(r"voice vote", t, re.I):
-        return " by voice vote"
+        return T["voice_vote"]
     if re.search(r"unanimous consent|without objection", t, re.I):
-        return " by unanimous consent"
+        return T["unanimous_consent"]
     m = re.search(r"(?:Yeas and Nays|Yea-Nay Vote|recorded vote)[^0-9]*(\d+)\s*-\s*(\d+)", t, re.I)
     if m:
-        return f", {m.group(1)}–{m.group(2)}"
+        return T["roll_call"].format(yeas=m.group(1), nays=m.group(2))
     return ""
 
 
@@ -120,67 +122,68 @@ def plain(a: dict, bill_type: str = "") -> tuple[int, str] | None:
     if not t:
         return None
     if m := re.match(r"Became (Public|Private) Law No:\s*([\d\-]+)", t, re.I):
-        return 9, f"Became law ({m.group(1).title()} Law {m.group(2)})"
+        return 9, T["became_law"].format(kind=m.group(1).title(), number=m.group(2))
     prefixed = re.match(r"Passed/agreed to in (House|Senate):\s*", t, re.I)
     body = t[prefixed.end():] if prefixed else t
     if m := re.match(r"(?:Resolution|Concurrent resolution|Joint resolution|Simple resolution) agreed to in (House|Senate)",
                      body, re.I):
-        return 6, f"Agreed to in the {m.group(1).title()}{_vote(body)}"
+        return 6, T["agreed_to"].format(chamber=m.group(1).title(), vote=_vote(body))
     if re.match(r"On passage Passed", body, re.I) or (
             re.match(r"On motion to suspend the rules and pass the (?:bill|resolution)", body, re.I)
             and re.search(r"Agreed to", body)):
-        return 6, f"Passed the House{_vote(body)}"
+        return 6, T["passed_house"].format(vote=_vote(body))
     if m := re.match(r"Passed (House|Senate)\b", body, re.I):
-        changes = " with changes" if re.search(r"\bwith (?:an )?amendments?\b", body, re.I) else ""
-        return 6, f"Passed the {m.group(1).title()}{changes}{_vote(body)}"
+        changes = T["with_changes"] if re.search(r"\bwith (?:an )?amendments?\b", body, re.I) else ""
+        return 6, T["passed"].format(chamber=m.group(1).title(), changes=changes, vote=_vote(body))
     if prefixed:
-        return 6, f"Passed the {prefixed.group(1).title()}{_vote(body)}"
+        return 6, T["passed"].format(chamber=prefixed.group(1).title(), changes="", vote=_vote(body))
     # procedure that still says something: kept apart (significance 0)
     if m := re.match(r"Cloture on the (?:measure|bill|motion to proceed\S*)[^.]* invoked in Senate", t, re.I):
         v = re.search(r"(\d+)\s*-\s*(\d+)", t)
-        return 0, f"Senate voted {v.group(1)}–{v.group(2)} to end debate" if v else "Senate voted to end debate"
+        return 0, T["cloture_vote"].format(yeas=v.group(1), nays=v.group(2)) if v else T["cloture"]
     if re.match(r"Placed on (?:the )?(?:Union|House|Senate Legislative) Calendar", t, re.I):
-        return 0, "Placed on the calendar"
+        return 0, T["calendar"]
     if re.match(r"Considered by Senate", t):
-        return 0, "Debated in the Senate"
+        return 0, T["debated"]
     if re.match(r"Motion to proceed to consideration of measure made in Senate", t):
-        return 0, "Senate moved to take up the bill"
+        return 0, T["motion_to_proceed"]
     if DROP.search(t):
         return None
     if re.match(r"Signed by President", t, re.I):
-        return 8, "Signed by the President"
+        return 8, T["signed"]
     if re.match(r"Vetoed by President", t, re.I):
-        return 8, "Vetoed by the President"
+        return 8, T["vetoed"]
     if re.match(r"Presented to President", t, re.I):
-        return 7, "Sent to the President"
+        return 7, T["presented"]
     if m := re.match(r"Failed of passage/not agreed to in (House|Senate)", t, re.I):
-        return 6, f"Failed in the {m.group(1).title()}{_vote(t)}"
+        return 6, T["failed"].format(chamber=m.group(1).title(), vote=_vote(t))
     if re.search(r"conference report agreed to", t, re.I) or re.search(r"agreed to conference report", t, re.I):
-        return 6, f"{_chamber(a, bill_type)} approved the final House-Senate version"
+        return 6, T["conference"].format(chamber=_chamber(a, bill_type))
     if re.search(r"\bagree to the Senate amendment", t, re.I) and not re.search(r"disagree", t, re.I) and re.search(r"agreed to", t[t.lower().rfind("amendment"):], re.I):
-        return 6, "House accepted the Senate's changes"
+        return 6, T["house_concurs"]
     if re.search(r"concurred in the House amendment", t, re.I) and not re.search(r"with an amendment", t, re.I):
-        return 6, "Senate accepted the House's changes"
+        return 6, T["senate_concurs"]
     ch = _chamber(a, bill_type)
     if re.search(r"ordered to be reported", t, re.I):
-        changes = ", with changes" if re.search(r"\bwith (?:an )?amendments?\b", t, re.I) else ""   # not "without amendment"
+        changes = T["approved_changes"] if re.search(r"\bwith (?:an )?amendments?\b", t, re.I) else ""   # not "without amendment"
         c = _committee(a, ch)
-        return 5, f"Approved by {c}{changes}" if c else f"Approved in committee{changes}"
+        return 5, T["approved_by"].format(committee=c, changes=changes) if c else T["approved"].format(changes=changes)
     if re.search(r"^Reported (?:by|to|with|without|favorably|\(Amended\))|\bReported by (?:Senator|Mr\.|Ms\.)", t, re.I) \
             or re.search(r"\. Reported by\b|Reported (?:\(Amended\) )?by the Committee on", t):
         rep = re.search(r"H\. Rept\. ([\d-]+)", t)
         c = _committee(a, ch)
-        return 3, (f"Reported by {c}" if c else f"Reported to the {ch}") + (f" (H. Rept. {rep.group(1)})" if rep else "")
+        report = T["report_number"].format(number=rep.group(1)) if rep else ""
+        return 3, T["reported_by"].format(committee=c, report=report) if c else T["reported"].format(chamber=ch, report=report)
     if re.match(r"Introduced in (House|Senate)", t, re.I):
-        return 4, f"Introduced in the {ch}"
+        return 4, T["introduced"].format(chamber=ch)
     if re.search(r"\b(?:re)?referred to (?:the )?(?:House |Senate )?Committees? on|Read twice and referred", t, re.I):
         c = _committee(a, ch)
-        return 4, f"Sent to {c}" if c else f"Sent to committee in the {ch}"
+        return 4, T["sent_to"].format(committee=c) if c else T["sent"].format(chamber=ch)
     if m := re.match(r"Received in the (House|Senate)", t, re.I):
-        return 3, f"Received in the {m.group(1).title()}"
+        return 3, T["received"].format(chamber=m.group(1).title())
     if re.search(r"hearings? held", t, re.I):
         c = _committee(a, ch)
-        return 2, f"Hearing in {c}" if c else "Committee hearing"
+        return 2, T["hearing_in"].format(committee=c) if c else T["hearing"]
     return None
 
 
@@ -198,7 +201,7 @@ def raw_line(a: dict) -> str:
     t = CR_CITE.sub("", t)
     t = re.sub(r"\s*Record Vote Number: \d+\.?", "", t)
     t = re.sub(r"\s*Calendar No\. \d+\.?", "", t)
-    t = re.sub(r" with an amendment in the nature of a substitute", " with changes", t)
+    t = re.sub(r" with an amendment in the nature of a substitute", T["with_changes"], t)
     t = re.sub(r" in the nature of a substitute", "", t)
     return t.strip().rstrip(".")
 
@@ -215,18 +218,20 @@ def lines(actions: list[dict], bill_type: str = "") -> list[tuple[str, str]]:
         if (d, p[1]) not in seen:
             seen.add((d, p[1]))
             out.append((p[0], d, p[1]))
-    # Introduced and sent to committee on the same day: one line.
-    intro = {d: x for s, d, x in out if x.startswith("Introduced in the")}
+    # Introduced and sent to committee on the same day: one line. Lines are told apart by the words they start with.
+    introduced, sent = head(T["introduced"]), head(T["sent_to"])
+    intro = {d: x for s, d, x in out if x.startswith(introduced)}
     merged = []
     for s, d, x in out:
-        if x.startswith("Introduced in the") and any(y.startswith("Sent to ") and dd == d for _, dd, y in out):
+        if x.startswith(introduced) and any(y.startswith(sent) and dd == d for _, dd, y in out):
             continue
-        if x.startswith("Sent to ") and d in intro:
-            x = "Introduced and sent to " + x[len("Sent to "):]
+        if x.startswith(sent) and d in intro:
+            x = T["introduced_and_sent"].format(rest=x[len(sent):])
         merged.append((s, d, x))
     # Committee approval and its report: the approval is the news.
-    if any(x.startswith("Approved by") or x.startswith("Approved in") for _, _, x in merged):
-        merged = [m for m in merged if not m[2].startswith("Reported ")]
+    approved = (head(T["approved_by"]), head(T["approved"]))
+    if any(x.startswith(approved) for _, _, x in merged):
+        merged = [m for m in merged if not m[2].startswith((head(T["reported_by"]), head(T["reported"])))]
     if not merged:
         if not actions:
             return []

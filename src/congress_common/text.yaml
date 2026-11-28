@@ -1,0 +1,78 @@
+# Every word congress-common writes into the Congress emails, in one place. text.py reads this file; edit it here.
+# {placeholders} are filled by code. Leading and trailing spaces inside quotes matter.
+
+# footer.py: the last line of every Congress email.
+footer:
+  claude: "Written with Claude. "          # only when the email has Claude's text in it (tracker-weekly decides)
+  how: How this is made
+  code: Code
+
+# actions.py: Congress.gov action text in plain English. A line has no closing period.
+actions:
+  became_law: "Became law ({kind} Law {number})"
+  agreed_to: "Agreed to in the {chamber}{vote}"
+  passed_house: "Passed the House{vote}"
+  passed: "Passed the {chamber}{changes}{vote}"
+  with_changes: " with changes"            # after "Passed the Senate"; also replaces "with an amendment in the nature of a substitute" in raw lines
+  cloture_vote: "Senate voted {yeas}–{nays} to end debate"
+  cloture: Senate voted to end debate
+  calendar: Placed on the calendar
+  debated: Debated in the Senate
+  motion_to_proceed: Senate moved to take up the bill
+  signed: Signed by the President
+  vetoed: Vetoed by the President
+  presented: Sent to the President
+  failed: "Failed in the {chamber}{vote}"
+  conference: "{chamber} approved the final House-Senate version"
+  house_concurs: House accepted the Senate's changes
+  senate_concurs: Senate accepted the House's changes
+  approved_by: "Approved by {committee}{changes}"
+  approved: "Approved in committee{changes}"
+  approved_changes: ", with changes"
+  reported_by: "Reported by {committee}{report}"
+  reported: "Reported to the {chamber}{report}"
+  report_number: " (H. Rept. {number})"
+  introduced: "Introduced in the {chamber}"
+  sent_to: "Sent to {committee}"
+  sent: "Sent to committee in the {chamber}"
+  introduced_and_sent: "Introduced and sent to {rest}"   # an introduction and its referral on the same day; {rest} is what follows "Sent to "
+  received: "Received in the {chamber}"
+  hearing_in: "Hearing in {committee}"
+  hearing: Committee hearing
+  other_committees: " and other committees"
+  voice_vote: " by voice vote"
+  unanimous_consent: " by unanimous consent"
+  roll_call: ", {yeas}–{nays}"
+
+# upcoming.py: Coming up, in the email and in the full list.
+upcoming:
+  heading: Coming up                       # the section heading in every Congress email and full list
+  # meeting descriptions (long Senate titles are rewritten)
+  hearing_on: "Hearing on "
+  oversight_hearing_on: "Oversight hearing on "
+  markup_of: "Markup of "
+  markup_including: "Markup including {what}"
+  nomination_hearing_including: "Nomination hearing including {what}"
+  including: "Including {what}"
+  nominee: "{name} to be {office}"
+  and: " and "
+  # what a meeting is (also the link text: "Senate markup")
+  kind_markup: markup
+  kind_nomination: nomination hearing
+  kind_hearing: hearing
+  kind_meeting: meeting
+  joint_subcommittee: "joint subcommittee {kind}"
+  joint: "joint {kind}"
+  subcommittee: "subcommittee {kind}"
+  floor_week: "Week of {date}"
+  house_floor: House floor
+  # the record in the full list
+  record_source: "Queried live from Congress.gov committee meetings and the House floor schedule as of {stamp}{rechecked}."
+  record_rechecked: "; meeting status re-checked {stamp}"
+  record_unknown_time: unknown
+  record_week_of: "week of {week}"
+  record_floor_status: on the House floor schedule
+  record_status: "status: {status}"
+  record_in_email: in the email
+  record_not_in_email: not in the email
+  excluded_not_scheduled: "Coming up: meeting not Scheduled"

@@ -14,6 +14,8 @@ Each pins it by commit.
   title, no official "A bill to ..." titles).
 - `footer.py`, `markdown.py`, `congress.py`, `http.py`: the footer line, Markdown escaping, Congress.gov and House
   floor fetchers.
+- `text.yaml` (read by `text.py`): every word this package writes into the emails: the action lines, Coming up and
+  the footer. Edit the words there; `tests/test_text.py` fails if one is also typed into the code.
 
 Tests: `pip install -e ".[test]" && pytest`.
 
