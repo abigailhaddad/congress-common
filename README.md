@@ -1,7 +1,7 @@
 # congress-common
 
 Code shared by the Congress emails in the [Federal Data Stories](https://data-stories.abigailhaddad.com/) newsletter:
-[congress-ai-weekly](https://github.com/abigailhaddad/congress-ai-weekly) (AI safety in Congress, Federal workforce in
+[congress-ai-weekly](https://github.com/abigailhaddad/congress-ai-weekly) (AI news in Congress, Federal workforce in
 Congress) and [tracker-weekly](https://github.com/abigailhaddad/tracker-weekly) (Jones Act, Paperwork Reduction Act).
 Each pins it by commit.
 
