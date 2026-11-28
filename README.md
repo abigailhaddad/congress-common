@@ -9,7 +9,7 @@ Each pins it by commit.
   live, re-checked before a send, one line each, and the record for the full list.
 - `committees.py`: short committee names ("House Oversight", "Senate HELP") for every committee on Congress.gov's
   119th-Congress list; `checks/build_committees.py` drafts the table.
-- `actions.py`, `action_sentences.py`: Congress.gov action text in plain English, in each email's style.
+- `actions.py`: Congress.gov action text in plain English, one short form for every email ("Approved by Senate Commerce").
 - `checks.py`: the description rules (word limit, numbers and names in the source, no unnamed office, no restated
   title, no official "A bill to ..." titles).
 - `footer.py`, `markdown.py`, `congress.py`, `http.py`: the footer line, Markdown escaping, Congress.gov and House

@@ -1,4 +1,4 @@
-from congress_common import action_sentences, actions
+from congress_common import actions
 
 
 def act(date, text="Referred to committee."):
@@ -24,7 +24,7 @@ def test_committee_approval_report_and_calendar_become_one_line():
             act("2026-11-20", "Committee on Commerce, Science, and Transportation. Reported by Senator Cruz with an amendment "
                 "in the nature of a substitute. Without written report."),
             act("2026-11-20", "Placed on Senate Legislative Calendar under General Orders. Calendar No. 724.")]
-    assert actions.lines(acts, "s") == [("2026-11-18", "Approved by Senate Commerce, Science, and Transportation, with changes")]
+    assert actions.lines(acts, "s") == [("2026-11-18", "Approved by Senate Commerce, with changes")]
 
 
 def test_introduction_and_referral_merge_and_at_most_two_lines():
@@ -41,24 +41,41 @@ def test_introduction_and_referral_merge_and_at_most_two_lines():
 
 def test_procedure_only_week_still_shows_one_line():
     acts = [act("2026-11-20", "Placed on Senate Legislative Calendar under General Orders. Calendar No. 724.")]
-    assert actions.lines(acts, "s") == [("2026-11-20", "Placed on Senate Legislative Calendar under General Orders. Calendar No. 724")]
+    assert actions.lines(acts, "s") == [("2026-11-20", "Placed on the calendar")]
 
 
-# --- congress-ai-weekly style (action_sentences.py), its test moved unchanged ----------------------------
+# --- cases from congress-ai-weekly's translator, in the same short form ----------------------------------
 
 def test_actions_in_plain_english():
-    p = lambda t, **kw: action_sentences.plain_action({"text": t, **kw})  # noqa: E731
-    assert p("Passed Senate without amendment by Unanimous Consent. (consideration: CR S5701; text: CR S5701)") == "Passed the Senate by unanimous consent."
-    assert p("Passed Senate with an amendment by Yea-Nay Vote. 62 - 33. Record Vote Number: 270.") == "Passed the Senate with changes, 62–33."
-    assert p("Cloture on the measure invoked in Senate by Yea-Nay Vote. 65 - 31. Record Vote Number: 268. (CR S5736)") == "Senate voted 65–31 to end debate."
+    p = lambda t, bt="", **kw: (actions.plain({"text": t, **kw}, bt) or (None, None))[1]  # noqa: E731
+    assert p("Passed Senate without amendment by Unanimous Consent. (consideration: CR S5701; text: CR S5701)") == "Passed the Senate by unanimous consent"
+    assert p("Passed Senate with an amendment by Yea-Nay Vote. 62 - 33. Record Vote Number: 270.") == "Passed the Senate with changes, 62–33"
+    assert p("Passed/agreed to in Senate: Passed Senate with an amendment by Yea-Nay Vote. 62 - 33.") == "Passed the Senate with changes, 62–33"
+    assert p("Cloture on the measure invoked in Senate by Yea-Nay Vote. 65 - 31. Record Vote Number: 268. (CR S5736)") == "Senate voted 65–31 to end debate"
+    assert actions.plain({"text": "Cloture on the measure invoked in Senate by Yea-Nay Vote. 65 - 31."})[0] == 0   # not in a bill's list
     assert p("Committee on Commerce, Science, and Transportation. Ordered to be reported with an amendment in the nature of a "
-             "substitute favorably.") == "Approved by the Senate Commerce, Science, and Transportation Committee."
-    assert p("Reported (Amended) by the Committee on Education and Workforce. H. Rept. 119-887.") == \
-        "Reported by the House Education and Workforce Committee (H. Rept. 119-887)."
+             "substitute favorably.", "hr") == "Approved by Senate Commerce, with changes"
+    assert p("Reported (Amended) by the Committee on Education and Workforce. H. Rept. 119-887.", "hr") == \
+        "Reported by House Education and Workforce (H. Rept. 119-887)"
     assert p("Ordered to be Reported by Unanimous Consent.", committee="Natural Resources Committee", committee_code="hsii00") == \
-        "Approved by the House Natural Resources Committee."
-    assert p("On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote. (text: CR H6262-6264)") == "Passed the House by voice vote."
+        "Approved by House Natural Resources"
+    assert p("Referred to the House Committee on Oversight and Government Reform.", "hr",
+             committees=["Oversight and Government Reform Committee"]) == "Sent to House Oversight"
+    assert p("On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote. (text: CR H6262-6264)") == "Passed the House by voice vote"
+    assert p("Resolution agreed to in Senate without amendment and with a preamble by Unanimous Consent.") == "Agreed to in the Senate by unanimous consent"
     assert p("Message on Senate action sent to the House.") is None
     assert p("Motion by Senator Thune to commit to Senate Committee on Finance with instructions (SA 6888) fell when cloture was invoked.") is None
-    assert p("Some new kind of action (consideration: CR S1). Calendar No. 12.") == "Some new kind of action."
-    assert action_sentences.action_rank("Became Public Law No: 119-1.") == 100
+    assert actions.dropped({"text": "Message on Senate action sent to the House."})
+    assert not actions.dropped({"text": "Some new kind of action (consideration: CR S1). Calendar No. 12."})
+    assert actions.raw_line({"text": "Some new kind of action (consideration: CR S1). Calendar No. 12."}) == "Some new kind of action"
+    assert actions.rank("Became Public Law No: 119-1.") == 100
+
+
+def test_unknown_committee_keeps_its_name():
+    assert actions.plain({"text": "Referred to the Committee on Something New."}, "s")[1] == "Sent to Senate Something New"
+
+
+def test_without_amendment_is_not_with_changes():
+    t = "Committee on Commerce, Science, and Transportation. Ordered to be reported without amendment favorably."
+    assert actions.plain({"text": t, "committees": ["Commerce, Science, and Transportation Committee"]}, "s")[1] == \
+        "Approved by Senate Commerce"
