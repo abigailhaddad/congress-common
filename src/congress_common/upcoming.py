@@ -138,6 +138,8 @@ def coming_up_block(x: dict, summary: str, in_scope=None) -> list[str]:
         line = f"- Week of {w:%b} {w.day} · House floor · {link(x['label'], x['url'])}" + (f" {esc(st)}" if st else "")
         if st and not adds_to(summary, st):
             return [line]
+    if not summary:
+        return [line]                                   # no description: the line alone
     return [f"{line}  \n  {esc(summary)}"]
 
 

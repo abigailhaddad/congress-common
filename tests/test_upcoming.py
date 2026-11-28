@@ -118,3 +118,10 @@ def test_record_lines():
     assert upcoming.record_line(floor(3296), False, "*main subject*") == (
         "- week of 2026-11-30 · [S. 3296](https://www.congress.gov/bill/119th-congress/senate-bill/3296) · status: on the "
         "House floor schedule · not in the email · *main subject*")
+
+
+def test_no_description_gives_the_line_alone():
+    assert upcoming.coming_up_block(floor(5, title="A bill to amend title 5"), "") == [
+        "- Week of Nov 30 · House floor · [S. 5](https://www.congress.gov/bill/119th-congress/senate-bill/5)"]
+    assert upcoming.coming_up_block(meeting(1, "2026-12-02"), "") == [
+        "- Wed Dec 2 · Senate Commerce · Hearing on CHIPS Act implementation ([Senate hearing](https://www.congress.gov/event/x))"]
