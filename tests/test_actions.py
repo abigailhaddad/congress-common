@@ -1,0 +1,64 @@
+from congress_common import action_sentences, actions
+
+
+def act(date, text="Referred to committee."):
+    return {"date": date, "text": text}
+
+
+# --- tracker-weekly style (actions.py), its tests moved unchanged ---------------------------------------
+
+def test_one_passage_listed_seven_ways_is_one_line_and_procedure_is_dropped():
+    raw = ["Considered under suspension of the rules. (consideration: CR H6270-6273)",
+           "DEBATE - The House proceeded with forty minutes of debate on H.R. 7934.",
+           "Motion to reconsider laid on the table Agreed to without objection.",
+           "Mr. Palmer moved to suspend the rules and pass the bill.",
+           "On motion to suspend the rules and pass the bill Agreed to by voice vote. (text: CR H6270-6271)",
+           "Passed/agreed to in House: On motion to suspend the rules and pass the bill Agreed to by voice vote. (text: CR H6270-6271)"]
+    acts = [act("2026-11-18", t) for t in raw] + [act("2026-11-19", "Received in the Senate.")]
+    assert actions.lines(acts, "hr") == [("2026-11-18", "Passed the House by voice vote"), ("2026-11-19", "Received in the Senate")]
+
+
+def test_committee_approval_report_and_calendar_become_one_line():
+    acts = [dict(act("2026-11-18", "Committee on Commerce, Science, and Transportation. Ordered to be reported with an "
+                     "amendment in the nature of a substitute favorably."), committees=["Commerce, Science, and Transportation Committee"]),
+            act("2026-11-20", "Committee on Commerce, Science, and Transportation. Reported by Senator Cruz with an amendment "
+                "in the nature of a substitute. Without written report."),
+            act("2026-11-20", "Placed on Senate Legislative Calendar under General Orders. Calendar No. 724.")]
+    assert actions.lines(acts, "s") == [("2026-11-18", "Approved by Senate Commerce, Science, and Transportation, with changes")]
+
+
+def test_introduction_and_referral_merge_and_at_most_two_lines():
+    acts = [act("2026-11-10", "Introduced in House"),
+            dict(act("2026-11-10", "Referred to the House Committee on Transportation and Infrastructure."),
+                 committees=["Transportation and Infrastructure Committee"])]
+    assert actions.lines(acts, "hr") == [("2026-11-10", "Introduced and sent to House Transportation and Infrastructure")]
+    more = acts + [act("2026-11-12", "Passed/agreed to in House: On passage Passed by the Yeas and Nays: 400 - 20 (Roll no. 9)."),
+                   act("2026-11-13", "Received in the Senate."), act("2026-11-14", "Became Public Law No: 119-99.")]
+    assert actions.lines(more, "hr") == [("2026-11-12", "Passed the House, 400–20"), ("2026-11-14", "Became law (Public Law 119-99)")]
+    assert actions.plain(act("2026-11-12", "On motion that the House disagree to the Senate amendment, and agree to a "
+                             "conference Agreed to without objection.")) is None
+
+
+def test_procedure_only_week_still_shows_one_line():
+    acts = [act("2026-11-20", "Placed on Senate Legislative Calendar under General Orders. Calendar No. 724.")]
+    assert actions.lines(acts, "s") == [("2026-11-20", "Placed on Senate Legislative Calendar under General Orders. Calendar No. 724")]
+
+
+# --- congress-ai-weekly style (action_sentences.py), its test moved unchanged ----------------------------
+
+def test_actions_in_plain_english():
+    p = lambda t, **kw: action_sentences.plain_action({"text": t, **kw})  # noqa: E731
+    assert p("Passed Senate without amendment by Unanimous Consent. (consideration: CR S5701; text: CR S5701)") == "Passed the Senate by unanimous consent."
+    assert p("Passed Senate with an amendment by Yea-Nay Vote. 62 - 33. Record Vote Number: 270.") == "Passed the Senate with changes, 62–33."
+    assert p("Cloture on the measure invoked in Senate by Yea-Nay Vote. 65 - 31. Record Vote Number: 268. (CR S5736)") == "Senate voted 65–31 to end debate."
+    assert p("Committee on Commerce, Science, and Transportation. Ordered to be reported with an amendment in the nature of a "
+             "substitute favorably.") == "Approved by the Senate Commerce, Science, and Transportation Committee."
+    assert p("Reported (Amended) by the Committee on Education and Workforce. H. Rept. 119-887.") == \
+        "Reported by the House Education and Workforce Committee (H. Rept. 119-887)."
+    assert p("Ordered to be Reported by Unanimous Consent.", committee="Natural Resources Committee", committee_code="hsii00") == \
+        "Approved by the House Natural Resources Committee."
+    assert p("On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote. (text: CR H6262-6264)") == "Passed the House by voice vote."
+    assert p("Message on Senate action sent to the House.") is None
+    assert p("Motion by Senator Thune to commit to Senate Committee on Finance with instructions (SA 6888) fell when cloture was invoked.") is None
+    assert p("Some new kind of action (consideration: CR S1). Calendar No. 12.") == "Some new kind of action."
+    assert action_sentences.action_rank("Became Public Law No: 119-1.") == 100

@@ -1,0 +1,20 @@
+# congress-common
+
+Code shared by the Congress emails in the [Federal Data Stories](https://data-stories.abigailhaddad.com/) newsletter:
+[congress-ai-weekly](https://github.com/abigailhaddad/congress-ai-weekly) (AI safety in Congress, Federal workforce in
+Congress) and [tracker-weekly](https://github.com/abigailhaddad/tracker-weekly) (Jones Act, Paperwork Reduction Act).
+Each pins it by commit.
+
+- `upcoming.py`: Coming up. Committee meetings in the next 10 days and bills on the House floor schedule, fetched
+  live, re-checked before a send, one line each, and the record for the full list.
+- `committees.py`: short committee names ("House Oversight", "Senate HELP") for every committee on Congress.gov's
+  119th-Congress list; `checks/build_committees.py` drafts the table.
+- `actions.py`, `action_sentences.py`: Congress.gov action text in plain English, in each email's style.
+- `checks.py`: the description rules (word limit, numbers and names in the source, no unnamed office, no restated
+  title, no official "A bill to ..." titles).
+- `footer.py`, `markdown.py`, `congress.py`, `http.py`: the footer line, Markdown escaping, Congress.gov and House
+  floor fetchers.
+
+Tests: `pip install -e ".[test]" && pytest`.
+
+License: MIT.

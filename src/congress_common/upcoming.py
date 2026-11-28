@@ -1,0 +1,242 @@
+"""Coming up: committee meetings scheduled in the next days and bills on the House floor schedule, fetched live,
+re-checked right before a send, and rendered as one line each.
+
+Which items are relevant (a topic screen, a tracker's bill list) and their one-line descriptions stay with each
+pipeline; this module fetches, re-checks and renders. Moved from congress-ai-weekly (week.py, render.py) with no
+change in behaviour: meeting_desc takes the pipeline's screen as `in_scope`, coming_up_block takes the description
+as `summary`, and collect_upcoming is split into upcoming_meetings and floor_entries.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import re
+from zoneinfo import ZoneInfo
+
+from . import congress, committees
+from .checks import adds_to, short_title
+from .markdown import TITLE_MAX, esc, link, truncate
+
+EASTERN = ZoneInfo("America/New_York")
+
+
+UPCOMING_DAYS = 10   # "Coming up": committee meetings scheduled after the send, up to this many days ahead
+
+
+def meeting_item(m: dict, when: dt.datetime) -> dict:
+    """A committee meeting as an item for screening (shared by the week's meetings and Coming up)."""
+    related = [congress.bill_key(x.get("congress"), x.get("type"), x.get("number"))
+               for x in ((m.get("relatedItems") or {}).get("bills") or []) if x.get("type")]
+    wit = [" ".join(x for x in (w.get("name"), w.get("position"), w.get("organization")) if x)
+           for w in m.get("witnesses") or []]
+    docs = [d.get("description") or d.get("name") or "" for d in m.get("meetingDocuments") or []]
+    return {"id": f"meeting-{str(m.get('chamber')).lower()}-{m.get('eventId')}", "kind": "meeting",
+            "title": m.get("title") or "", "source": "\n".join([m.get("title") or ""] + wit + docs),
+            "date": when.date().isoformat(), "type": m.get("type"), "status": m.get("meetingStatus"),
+            "chamber": m.get("chamber"), "committees": [c.get("name") for c in m.get("committees") or []],
+            "related_bills": related, "url": congress.meeting_url(m), "congress": m.get("congress"),
+            "eventId": m.get("eventId")}
+
+
+
+BILL_REF = re.compile(r"\b(H\.\s?R\.|S\.|H\.\s?Res\.|S\.\s?Res\.|H\.\s?J\.\s?Res\.|S\.\s?J\.\s?Res\.)\s?(\d+)")
+
+
+NOMINEE = re.compile(r"([A-Z][A-Za-z.'\-]+(?: [A-Z][A-Za-z.'\-]+){1,3}), of (?:the )?[A-Z][A-Za-z ]+?, to be (?:an? |the )?(.+?)"
+                     r"(?=, (?:vice|and|[A-Z][A-Za-z.'\-]+ [A-Z])|; |\.$|$)")
+
+
+def meeting_kind(m: dict) -> str:
+    t = str(m.get("type") or "").lower()
+    title = (m.get("title") or "").lower()
+    if "markup" in t or "business meeting" in t or title.startswith("business meeting") or "markup" in title:
+        return "markup"
+    if "nomination" in title:
+        return "nomination hearing"
+    return "hearing" if "hearing" in t else "meeting"
+
+
+def meeting_desc(m: dict, bills_by_label: dict | None = None, in_scope=None) -> str:
+    """A short description. Titles up to TITLE_MAX are kept. Longer ones (Senate business meetings and
+    nomination hearings list every bill and nominee) become the in-scope bills or nominees they list:
+    those whose own words match the pipeline's screen (in_scope(text) is truthy)."""
+    title = " ".join((m.get("title") or "").split())
+    title = title.strip(" “”\"").rstrip(".").strip(" “”\"")                           # titles quoted in the listing
+    title = re.sub(r"(?i)^(oversight )?hearings? to examine (?:the )?",
+                   lambda m: ("Oversight hearing on " if m.group(1) else "Hearing on "), title)   # Senate listing style
+    title = re.sub(r"(?i)^business meeting to consider ", "Markup of ", title)
+    if len(title) <= TITLE_MAX:
+        return title
+    in_scope = in_scope or (lambda text: False)
+    refs = list(BILL_REF.finditer(title))
+    hits, screen_hits = [], []
+    for i, r in enumerate(refs):
+        seg = title[r.end(): refs[i + 1].start() if i + 1 < len(refs) else len(title)]
+        if in_scope(seg):
+            label = f"{re.sub(r'\s+', '', r.group(1))} {r.group(2)}"     # the form sources.bill_label writes
+            screen_hits.append(label)
+            if label in (bills_by_label or {}):          # a bill Claude kept this week; the description says what it is
+                hits.append(label)
+    if not hits:
+        hits = screen_hits                               # none kept: the bills whose own words match the screen
+    noms = [f"{n.group(1)} to be {truncate(n.group(2), 70)}" for n in NOMINEE.finditer(title) if in_scope(n.group(0))]
+    kind = meeting_kind(m)
+    if hits or noms:
+        what = hits + noms
+        joined = what[0] if len(what) == 1 else ", ".join(what[:-1]) + " and " + what[-1]
+        head = "Markup including" if kind == "markup" else "Nomination hearing including" if noms and not hits else "Including"
+        return f"{head} {joined}"
+    return truncate(title)
+
+
+def meeting_link_text(m: dict) -> str:
+    ch = m.get("chamber") or ""
+    return f"{ch} {meeting_kind(m)}".strip()
+
+
+def dedupe_joint(items: list[dict]) -> list[dict]:
+    """A joint hearing is listed once per committee; keep one, naming it a joint hearing."""
+    seen, out = {}, []
+    for x in items:
+        if x["kind"] != "meeting":
+            out.append(x)
+            continue
+        k = (x.get("date"), " ".join((x.get("title") or "").lower().split()))
+        if k in seen:
+            seen[k]["joint"] = True
+            continue
+        seen[k] = x
+        out.append(x)
+    return out
+
+
+def committee_short(name: str) -> tuple[str, bool]:
+    """'House Oversight and Government Reform Subcommittee on X' -> ('House Oversight', True). Unknown names come
+    back in full."""
+    return committees.short(name)
+
+
+def coming_up_block(x: dict, summary: str, in_scope=None) -> list[str]:
+    """One Coming up item; summary is its one-line description, dropped when it only restates the title."""
+    if x["kind"] == "meeting":
+        d = dt.date.fromisoformat(x["date"])
+        com, sub = committee_short(x["committees"][0] if x.get("committees") else (x.get("chamber") or ""))
+        note = ("joint subcommittee hearing" if x.get("joint") and sub else "joint hearing" if x.get("joint")
+                else "subcommittee hearing" if sub else "")
+        if note and meeting_kind(x) != "hearing":
+            note = note.replace("hearing", meeting_kind(x))
+        kind = meeting_kind(x).capitalize()
+        desc = meeting_desc(x, None, in_scope)
+        says_kind = desc.lower().startswith(("markup", "nomination", "hearing", "oversight hearing", "including"))
+        what = desc if (says_kind or note) else f"{kind}: {desc}"
+        line = (f"- {d:%a} {d:%b} {d.day} · {esc(com)}" + (f" ({note})" if note else "")
+                + f" · {esc(what)} ({link(meeting_link_text(x), x['url'])})")
+        if not adds_to(summary, desc):
+            return [line]                               # the description only restated the title
+    else:
+        w = dt.date.fromisoformat(x["floor_week"])
+        st = short_title(x)
+        line = f"- Week of {w:%b} {w.day} · House floor · {link(x['label'], x['url'])}" + (f" {esc(st)}" if st else "")
+        if st and not adds_to(summary, st):
+            return [line]
+    return [f"{line}  \n  {esc(summary)}"]
+
+
+
+# ---------------------------------------------------------------- fetching and re-checking
+
+def upcoming_meetings(ms: list[dict], as_of: dt.datetime, excluded: dict, days: int = UPCOMING_DAYS) -> list[dict]:
+    """Committee meetings dated after as_of's day and within `days`, with status Scheduled, as meeting items
+    (meeting_item), in the order given. Meetings in the window that are not Scheduled are counted in `excluded`."""
+    out = []
+    today = as_of.astimezone(EASTERN).date()
+    for m in ms:
+        try:
+            when = dt.datetime.fromisoformat(str(m.get("date")).replace("Z", "+00:00")).astimezone(EASTERN)
+        except ValueError:
+            continue
+        if not (today < when.date() <= today + dt.timedelta(days=days)):
+            continue
+        if str(m.get("meetingStatus") or "").lower() != "scheduled":
+            excluded["Coming up: meeting not Scheduled"] = excluded.get("Coming up: meeting not Scheduled", 0) + 1
+            continue
+        out.append(meeting_item(m, when))
+    return out
+
+
+def floor_entries(as_of: dt.datetime, congress_no: int, errors: list) -> list[dict]:
+    """Bills on the House floor schedule for as_of's week and the next, as the schedule stood at as_of, each once:
+    {key, floor_text, category, week}. A week that can't be read is noted in `errors` and skipped. The Senate has
+    no machine-readable floor schedule."""
+    today = as_of.astimezone(EASTERN).date()
+    as_of_et = as_of.astimezone(EASTERN).replace(tzinfo=None)
+    monday = today - dt.timedelta(days=today.weekday())
+    seen, out = set(), []
+    for wk_monday in (monday, monday + dt.timedelta(days=7)):
+        try:
+            floor = congress.house_floor_week(wk_monday, as_of_et, congress_no)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"house floor {wk_monday}: {exc}")
+            continue
+        for f in floor:
+            if f["key"] in seen:
+                continue
+            seen.add(f["key"])
+            out.append(f)
+    return out
+
+
+def refresh(items: list[dict]) -> tuple[list[str], str]:
+    """Right before a send: re-check each Coming up meeting's status on Congress.gov (no cache) and mark any that
+    is no longer Scheduled, so it is dropped. Returns (what changed, when it was checked)."""
+    changed = []
+    stamp = dt.datetime.now(EASTERN).strftime("%Y-%m-%d %H:%M %Z")
+    for x in items:
+        if x["kind"] != "meeting":
+            continue
+        try:
+            now = congress.meeting_detail_fresh(x)
+        except Exception as exc:  # noqa: BLE001
+            x["status"] = "unknown"
+            changed.append(f"{x['id']}: could not re-check ({type(exc).__name__}); dropped")
+            continue
+        st = now.get("meetingStatus")
+        if st != x.get("status"):
+            changed.append(f"{x['id']}: {x.get('status')} -> {st}")
+            x["status"] = st
+    return changed, stamp
+
+
+def due(items: list[dict], as_of: dt.datetime | None, shown: set | None = None) -> list[dict]:
+    """Of items a pipeline already judged relevant: meetings still Scheduled and dated after as_of's day, floor
+    bills not already shown above (shown: bill keys), sorted by date, a joint hearing once."""
+    today = as_of.astimezone(EASTERN).date() if as_of else None
+    out = []
+    for x in items:
+        if x["kind"] == "meeting":
+            if str(x.get("status") or "").lower() != "scheduled":
+                continue
+            if today and dt.date.fromisoformat(x["date"]) <= today:
+                continue
+        elif shown and x.get("bill_key") in shown:
+            continue
+        out.append(x)
+    return dedupe_joint(sorted(out, key=lambda x: (x.get("date") or x.get("floor_week") or "", x["id"])))
+
+
+# ---------------------------------------------------------------- the record in the full list
+
+def record_header(as_of: dt.datetime | None, rechecked: str | None) -> list[str]:
+    stamp = as_of.astimezone(EASTERN).strftime("%Y-%m-%d %H:%M %Z") if as_of else "unknown"
+    return ["", "## Coming up", "",
+            f"Queried live from Congress.gov committee meetings and the House floor schedule as of {stamp}"
+            + (f"; meeting status re-checked {rechecked}" if rechecked else "") + ".", ""]
+
+
+def record_line(x: dict, in_email: bool, tail: str = "", in_scope=None) -> str:
+    """One Coming up item in the full list: date, link, status, whether the email showed it, then `tail`
+    (the pipeline's own notes, already escaped)."""
+    when = x.get("date") or "week of " + str(x.get("floor_week"))
+    what = x.get("label") or meeting_desc(x, None, in_scope)
+    status = x.get("status") or "on the House floor schedule"
+    shown = "in the email" if in_email else "not in the email"
+    return f"- {when} · {link(what, x['url'])} · status: {esc(status)} · {shown} · " + tail
