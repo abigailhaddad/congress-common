@@ -1,11 +1,6 @@
 # Every word congress-common writes into the Congress emails, in one place. text.py reads this file; edit it here.
+# The footer line is topic-mail's (topic_mail.footer, its text.yaml), not this package's.
 # {placeholders} are filled by code. Leading and trailing spaces inside quotes matter.
-
-# footer.py: the last line of every Congress email.
-footer:
-  claude: "Written with Claude. "          # only when the email has Claude's text in it (tracker-weekly decides)
-  how: How this is made
-  code: Code
 
 # actions.py: Congress.gov action text in plain English. A line has no closing period.
 actions:

@@ -12,10 +12,10 @@ Each pins it by commit.
 - `actions.py`: Congress.gov action text in plain English, one short form for every email ("Approved by Senate Commerce").
 - `checks.py`: the description rules (word limit, numbers and names in the source, no unnamed office, no restated
   title, no official "A bill to ..." titles).
-- `footer.py`, `markdown.py`, `congress.py`, `http.py`: the footer line, Markdown escaping, Congress.gov and House
-  floor fetchers.
-- `text.yaml` (read by `text.py`): every word this package writes into the emails: the action lines, Coming up and
-  the footer. Edit the words there; `tests/test_text.py` fails if one is also typed into the code.
+- `markdown.py`, `congress.py`, `http.py`: Markdown escaping, Congress.gov and House floor fetchers.
+- `text.yaml` (read by `text.py`): every word this package writes into the emails: the action lines and Coming up.
+  Edit the words there; `tests/test_text.py` fails if one is also typed into the code. The footer line is
+  [topic-mail](https://github.com/abigailhaddad/topic-mail)'s `footer()`.
 
 Tests: `pip install -e ".[test]" && pytest`.
 

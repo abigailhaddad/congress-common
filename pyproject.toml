@@ -1,16 +1,19 @@
 [project]
 name = "congress-common"
 version = "0.1.0"
-description = "Shared Congress code for the Federal Data Stories emails: Coming up, committee short names, plain-English actions, description checks, footer"
+description = "Shared Congress code for the Federal Data Stories emails: Coming up, committee short names, plain-English actions, description checks"
 requires-python = ">=3.11"
 dependencies = ["requests>=2.31", "pyyaml>=6"]
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+test = ["pytest>=8", "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@3d09370"]   # topic_mail.checks in tests/test_text.py
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true   # topic-mail (tests only) installs from its git repo at a pinned commit
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/congress_common"]
