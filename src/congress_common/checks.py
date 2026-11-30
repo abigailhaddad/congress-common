@@ -122,7 +122,7 @@ OFFICIAL_TITLE = re.compile(r"(?i)^(?:to |a bill |an act |a resolution |a joint 
 
 
 def short_title(b: dict) -> str:
-    """The bill's short title, cut at TITLE_MAX; empty when it only has an official 'A bill to ...' title,
+    """The bill's short title, cut at TITLE_MAX (markdown.truncate); empty when it only has an official 'A bill to ...' title,
     which would just repeat the description (Abigail)."""
     t = " ".join(str(b.get("title") or "").split())
     return "" if OFFICIAL_TITLE.match(t) else truncate(t)

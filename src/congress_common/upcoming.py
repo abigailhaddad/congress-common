@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from . import congress, committees
 from .checks import adds_to, short_title
-from .markdown import TITLE_MAX, esc, link, truncate
+from .markdown import esc, link, truncate
 from .text import TEXT
 
 T = TEXT["upcoming"]          # every word below is in text.yaml (upcoming)
@@ -44,8 +44,20 @@ def meeting_item(m: dict, when: dt.datetime) -> dict:
 BILL_REF = re.compile(r"\b(H\.\s?R\.|S\.|H\.\s?Res\.|S\.\s?Res\.|H\.\s?J\.\s?Res\.|S\.\s?J\.\s?Res\.)\s?(\d+)")
 
 
-NOMINEE = re.compile(r"([A-Z][A-Za-z.'\-]+(?: [A-Z][A-Za-z.'\-]+){1,3}), of (?:the )?[A-Z][A-Za-z ]+?, to be (?:an? |the )?(.+?)"
-                     r"(?=, (?:vice|and|[A-Z][A-Za-z.'\-]+ [A-Z])|; |\.$|$)")
+NAME = r"[A-Z][A-Za-z.'’\-]+(?: [A-Z][A-Za-z.'’\-]+){1,3}"
+# "Maria D' Avanzo, of New York, to be Inspector General, General Services Administration, Robert Steinau, of ...": a
+# nominee's office runs to the next nominee ("<Name>, of", ", and <Name>,"), a "vice", a semicolon or the end. It
+# used to stop at any ", Capitalized Capitalized", which cut "Inspector General, General Services Administration" to
+# "Inspector General" (Senate Homeland Security, Nov 19, 2026).
+NOMINEE = re.compile(rf"({NAME}), of (?:the )?[A-Z][A-Za-z ]+?, to be (?:an? |the )?(.+?)"
+                     rf"(?=, (?:and )?{NAME}, of |, and {NAME}, |, (?:and )?(?:the )?nominations? |, vice |; |\.$|$)")
+# "D' Avanzo" in Congress.gov's listing: a stray space after a surname's apostrophe
+NAME_SPACE = re.compile(r"(?<![\w'’])([A-Z]['’]) (?=[A-Z][a-z])")
+
+
+def fix_names(text: str) -> str:
+    """'Maria D' Avanzo' -> 'Maria D'Avanzo'."""
+    return NAME_SPACE.sub(r"\1", text or "")
 
 
 def meeting_kind(m: dict) -> str:
@@ -61,14 +73,19 @@ def meeting_kind(m: dict) -> str:
 NOMINATION = re.compile(r"(?i)\bnominations?\b")
 # "Ashley Stow, of Texas," in a nomination title: where the nominee lives, which says nothing about the meeting
 RESIDENCE = re.compile(r", of (?:the )?[A-Z][A-Za-z.' ]+?(?=,| and |$)")
-NOMINATION_MAX = 130   # a nomination title with the residences taken out is kept whole up to this (2026-11-30)
-OFFICE_MAX = 90        # one nominee's office, e.g. "Assistant Secretary (Office of Accountability and Whistleblower Protection)"
+# One nominee's office, e.g. "Assistant Secretary (Office of Accountability and Whistleblower Protection)". 120, not
+# 90: "Director of the Cybersecurity and Infrastructure Security Agency, Department of Homeland Security" (2026-11-30).
+OFFICE_MAX = 120
+# A meeting title longer than this becomes the in-scope bills or nominees it lists (meeting_desc). It stays at 90 when
+# TITLE_MAX went to 150 (2026-11-30): a long business meeting title is still a list of bills, and the rewrite is
+# what keeps it readable.
+REWRITE_OVER = 90
 
 
 def without_residences(title: str) -> str:
     """'nominations of Ashley Stow, of Texas, and Andrew Woodson, of Virginia, both to be a Member of the Federal
     Election Commission' -> 'nominations of Ashley Stow and Andrew Woodson to be Members of the Federal Election
-    Commission'. Cutting the long form at TITLE_MAX lost the office ('... of Virginia, both…', 2026-11-30)."""
+    Commission'. Cutting the long form at 90 characters lost the office ('... of Virginia, both…', 2026-11-30)."""
     t = RESIDENCE.sub("", title)
     t = re.sub(r", and ", " and ", t)
     t = re.sub(r", (?:both|each) to be (?:an? )?Member ", " to be Members ", t)
@@ -77,15 +94,15 @@ def without_residences(title: str) -> str:
 
 
 def meeting_desc(m: dict, bills_by_label: dict | None = None, in_scope=None) -> str:
-    """A short description. Titles up to TITLE_MAX are kept. Longer ones (Senate business meetings and
+    """A short description. Titles up to REWRITE_OVER are kept. Longer ones (Senate business meetings and
     nomination hearings list every bill and nominee) become the in-scope bills or nominees they list:
     those whose own words match the pipeline's screen (in_scope(text) is truthy)."""
-    title = " ".join((m.get("title") or "").split())
+    title = fix_names(" ".join((m.get("title") or "").split()))
     title = title.strip(" “”\"").rstrip(".").strip(" “”\"")                           # titles quoted in the listing
     title = re.sub(r"(?i)^(oversight )?hearings? to examine (?:the )?",
                    lambda m: (T["oversight_hearing_on"] if m.group(1) else T["hearing_on"]), title)   # Senate listing style
     title = re.sub(r"(?i)^business meeting to consider ", T["markup_of"], title)
-    if len(title) <= TITLE_MAX:
+    if len(title) <= REWRITE_OVER:
         return title
     in_scope = in_scope or (lambda text: False)
     refs = list(BILL_REF.finditer(title))
@@ -109,9 +126,8 @@ def meeting_desc(m: dict, bills_by_label: dict | None = None, in_scope=None) -> 
                 else "including")
         return T[head].format(what=joined)
     if NOMINATION.search(title):
-        short = without_residences(title)
-        return short if len(short) <= NOMINATION_MAX else truncate(short)
-    return truncate(title)
+        return truncate(without_residences(title))
+    return truncate(title)                               # whole up to TITLE_MAX, else cut at a break (markdown.truncate)
 
 
 def meeting_link_text(m: dict) -> str:
