@@ -68,3 +68,10 @@ def test_acronyms_are_spelled_out_unless_known_in_the_title_or_a_bill_name():
     assert ok("Urges passing the NO FAKES Act.")[0]
     assert ok("Limits FAST-41 claims.")[0]
     assert ok("Explains the BAAJA permitting changes.", "BAAJA explained")[0]
+
+
+def test_a_retry_is_told_to_keep_the_word_limit_and_chips_counts_for_section_9901():
+    # Nov 16 test of the rules: two retries named the law and ran to 26 and 27 words
+    assert "25 words" in checks.check_summary("Explains section 2107.", "section 2107", "X")[1]
+    src = "as defined in section 9901 of the William M. (Mac) Thornberry National Defense Authorization Act"
+    assert checks.check_summary("Amends CHIPS definitions for chipmaking tools.", src, "X")[0]   # S. 3301

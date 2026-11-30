@@ -20,6 +20,9 @@ from .markdown import truncate
 
 MIN_QUOTE = 25
 MAX_WORDS = 25
+# after a reason that asks for a name: a retry that added the name ran past the word limit (S. 3301 and Sen. Lee's
+# Nov 19 speech, 27 and 26 words, in the test of these rules on the Nov 16 runs)
+SHORT = f"; keep it to {MAX_WORDS} words, dropping a detail if the name makes it longer"
 
 
 SMALL = {"The", "A", "An", "Requires", "Lets", "Bars", "Allows", "Directs", "Creates", "Establishes", "Prohibits",
@@ -38,7 +41,8 @@ EXPANSIONS = {"va": ["veterans affairs"], "opm": ["office of personnel managemen
               "gao": ["government accountability office", "comptroller general"], "ses": ["senior executive service"],
               "ai": ["artificial intelligence"], "it": ["information technology"], "fcc": ["federal communications commission"],
               "doe": ["department of energy"], "hhs": ["health and human services"], "sec": ["securities and exchange commission"],
-              "chips": ["chips", "creating helpful incentives to produce semiconductors"],
+              "chips": ["chips", "creating helpful incentives to produce semiconductors",
+                        "section 9901 of the william m. (mac) thornberry"],   # the CHIPS program's definitions
               "ice": ["immigration and customs enforcement"], "fbi": ["federal bureau of investigation"],
               "nga": ["national geospatial"], "cdc": ["centers for disease control", "disease control"],
               "tsa": ["transportation security administration"], "ntia": ["national telecommunications and information"],
@@ -107,8 +111,9 @@ def check_summary(sentence: str, source: str, title: str, kind: str = "bill") ->
     nums = {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", norm(source))}
     m = BARE_SECTION.search(s)
     if m:
-        return False, (f"'{m.group(0)}' is a number, not a name; name the law (for example 'the Freedom of Information "
-                       f"Act', not 'section 552 of title 5') or say what the section does")
+        return False, (f"'{m.group(0)}' is a number, not a name; name the law it points to (for example 'the Freedom of "
+                       f"Information Act', not 'section 552 of title 5'); for a section of the item itself, write 'a "
+                       f"provision' or say what it does" + SHORT)
     named = s                                         # the sentence, less the laws the source cites by section
     for law, cites in NAMED_LAWS.items():
         if law in named and any(c in src for c in cites):
@@ -135,7 +140,7 @@ def check_summary(sentence: str, source: str, title: str, kind: str = "bill") ->
     for m in UNNAMED_LOWER.finditer(s):               # "the director" without saying whose
         if not re.search(rf"\b[A-Z][\w.&'’-]*(?: [\w&'’-]+){{0,3}} {m.group(1)}\b", s[:m.start()]):
             return False, (f"'{m.group(0)}' does not say which; name it (for example 'CBO's director', not 'the director'; "
-                           f"'FERC', not 'the commission')")
+                           f"'FERC', not 'the commission')" + SHORT)
     for m in ACRONYM.finditer(s):                     # BAAJA, IIJA: spelled out the first time
         a = m.group(1)
         rest = s[m.end():].split()
@@ -143,7 +148,7 @@ def check_summary(sentence: str, source: str, title: str, kind: str = "bill") ->
             continue
         if a in (title or "") or s[:m.start()].rstrip().endswith("(") or any(w.strip(".,;:") == "Act" for w in rest[:3]):
             continue                                  # in the title, after its full name, or in a bill's name
-        return False, f"'{a}' is an acronym readers may not know; spell it out (for example the bill's full name)"
+        return False, f"'{a}' is an acronym readers may not know; spell it out (for example the bill's full name)" + SHORT
     stop = {"the", "and", "for", "of", "to", "a", "an", "in", "on", "by", "bill", "act", "other", "purposes", "its", "with"}
     stems = lambda t: {w[:5] for w in re.findall(r"[a-z]+", t.lower()) if len(w) > 2 and w not in stop}  # noqa: E731
     # Repeating the title only matters for a bill with a short title. A hearing title, or an official
