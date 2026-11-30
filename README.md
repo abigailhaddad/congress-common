@@ -2,7 +2,7 @@
 
 Code shared by the Congress emails in the [Federal Data Stories](https://data-stories.abigailhaddad.com/) newsletter:
 [congress-ai-weekly](https://github.com/abigailhaddad/congress-ai-weekly) (AI news in Congress, Federal workforce in
-Congress) and [tracker-weekly](https://github.com/abigailhaddad/tracker-weekly) (Jones Act, Paperwork Reduction Act).
+Congress) and [tracker-weekly](https://github.com/abigailhaddad/tracker-weekly) (Jones Act, Paperwork Reduction Act, Privacy Act).
 Each pins it by commit.
 
 - `upcoming.py`: Coming up. Committee meetings in the next 10 days and bills on the House floor schedule, fetched
@@ -12,6 +12,10 @@ Each pins it by commit.
 - `actions.py`: Congress.gov action text in plain English, one short form for every email ("Approved by Senate Commerce").
 - `checks.py`: the description rules (word limit, numbers and names in the source, no unnamed office, no restated
   title, no official "A bill to ..." titles).
+- `record.py`: the Congressional Record from GovInfo: the days with a Record (and gaps in its issue numbers, a day
+  not posted yet), every section of a day with its text and members, boilerplate sections, who is speaking at a point
+  in a section, and keyword patterns that match across the Record's line breaks. Used by tracker-weekly;
+  congress-ai-weekly still has its own copy in `sources.py`.
 - `markdown.py`, `congress.py`, `http.py`: Markdown escaping, Congress.gov and House floor fetchers.
 - `text.yaml` (read by `text.py`): every word this package writes into the emails: the action lines and Coming up.
   Edit the words there; `tests/test_text.py` fails if one is also typed into the code. The footer line is
