@@ -48,6 +48,8 @@ def test_descriptions_name_laws_offices_and_bodies_not_numbers():
     assert ok("Exempts customer information from release under the Freedom of Information Act.")[0]   # cited by section
     assert not checks.check_summary("Exempts records from the Freedom of Information Act.", "records", "X")[0]  # no cite
     assert ok("Waives consultation under section 7 of the Endangered Species Act for general permits.")[0]
+    assert ok("Waives Endangered Species Act section 7 consultation for general permits.")[0]   # law, then section
+    assert not ok("Waives section 7 consultation for general permits.")[0]
     assert not ok("Explains section 2107 requiring data centers to pay costs.")[0]
     assert not ok("Covers federal employees under title 5 chapter 63.")[0]
     # Nov 16: "so the director ... scores", "the commission created under the Federal Power Act"

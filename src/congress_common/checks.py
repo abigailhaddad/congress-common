@@ -76,6 +76,9 @@ NAMED_LAWS = {"Freedom of Information Act": ["freedom of information", "section 
 BARE_SECTION = re.compile(r"\b(?:[Ss]ections?|[Tt]itle|[Cc]hapter|[Pp]aragraph|[Ss]ubsection) \d+[\w().-]*"
                           r"(?! of (?:the )?[A-Z][\w'’.-]*(?: [A-Za-z][\w'’.-]*)*? (?:Act|Code|Constitution)\b)")
 
+# "Clean Water Act section 401 certification": a section named with its law, as permitting readers know it
+AFTER_LAW = re.compile(r"\b[A-Z][\w'’.-]* (?:[A-Za-z][\w'’.-]* )*?Act(?:['’]s)? $")
+
 # "the director", "the program", "the commission" in lower case: which one? Passes when the sentence named it just
 # before ("a CISA pilot program ... the program") or says "of" what ("the director of the Bureau").
 UNNAMED_LOWER = re.compile(r"\bthe (director|program|commission|secretary|administrator|agency|board|council|bureau|"
@@ -109,10 +112,11 @@ def check_summary(sentence: str, source: str, title: str, kind: str = "bill") ->
         return False, f"{len(s.split())} words, max 25"
     src = norm(source).lower()
     nums = {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", norm(source))}
-    m = BARE_SECTION.search(s)
+    m = next((m for m in BARE_SECTION.finditer(s) if not AFTER_LAW.search(s[:m.start()])), None)
     if m:
         return False, (f"'{m.group(0)}' is a number, not a name; name the law it points to (for example 'the Freedom of "
-                       f"Information Act', not 'section 552 of title 5'); for a section of the item itself, write 'a "
+                       f"Information Act', not 'section 552 of title 5'; 'Clean Water Act section 401', not 'section "
+                       f"401'); for a section of the item itself, write 'a "
                        f"provision' or say what it does" + SHORT)
     named = s                                         # the sentence, less the laws the source cites by section
     for law, cites in NAMED_LAWS.items():
