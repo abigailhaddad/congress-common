@@ -58,6 +58,24 @@ def meeting_kind(m: dict) -> str:
     return T["kind_hearing"] if "hearing" in t else T["kind_meeting"]
 
 
+NOMINATION = re.compile(r"(?i)\bnominations?\b")
+# "Ashley Stow, of Texas," in a nomination title: where the nominee lives, which says nothing about the meeting
+RESIDENCE = re.compile(r", of (?:the )?[A-Z][A-Za-z.' ]+?(?=,| and |$)")
+NOMINATION_MAX = 130   # a nomination title with the residences taken out is kept whole up to this (2026-11-30)
+OFFICE_MAX = 90        # one nominee's office, e.g. "Assistant Secretary (Office of Accountability and Whistleblower Protection)"
+
+
+def without_residences(title: str) -> str:
+    """'nominations of Ashley Stow, of Texas, and Andrew Woodson, of Virginia, both to be a Member of the Federal
+    Election Commission' -> 'nominations of Ashley Stow and Andrew Woodson to be Members of the Federal Election
+    Commission'. Cutting the long form at TITLE_MAX lost the office ('... of Virginia, both…', 2026-11-30)."""
+    t = RESIDENCE.sub("", title)
+    t = re.sub(r", and ", " and ", t)
+    t = re.sub(r", (?:both|each) to be (?:an? )?Member ", " to be Members ", t)
+    t = re.sub(r", (?:both|each|all) to be ", " to be ", t)
+    return t
+
+
 def meeting_desc(m: dict, bills_by_label: dict | None = None, in_scope=None) -> str:
     """A short description. Titles up to TITLE_MAX are kept. Longer ones (Senate business meetings and
     nomination hearings list every bill and nominee) become the in-scope bills or nominees they list:
@@ -81,7 +99,7 @@ def meeting_desc(m: dict, bills_by_label: dict | None = None, in_scope=None) -> 
                 hits.append(label)
     if not hits:
         hits = screen_hits                               # none kept: the bills whose own words match the screen
-    noms = [T["nominee"].format(name=n.group(1), office=truncate(n.group(2), 70))
+    noms = [T["nominee"].format(name=n.group(1), office=truncate(n.group(2), OFFICE_MAX))
             for n in NOMINEE.finditer(title) if in_scope(n.group(0))]
     kind = meeting_kind(m)
     if hits or noms:
@@ -90,6 +108,9 @@ def meeting_desc(m: dict, bills_by_label: dict | None = None, in_scope=None) -> 
         head = ("markup_including" if kind == T["kind_markup"] else "nomination_hearing_including" if noms and not hits
                 else "including")
         return T[head].format(what=joined)
+    if NOMINATION.search(title):
+        short = without_residences(title)
+        return short if len(short) <= NOMINATION_MAX else truncate(short)
     return truncate(title)
 
 

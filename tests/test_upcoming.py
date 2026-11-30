@@ -125,3 +125,24 @@ def test_no_description_gives_the_line_alone():
         "- Week of Nov 30 · House floor · [S. 5](https://www.congress.gov/bill/119th-congress/senate-bill/5)"]
     assert upcoming.coming_up_block(meeting(1, "2026-12-02"), "") == [
         "- Wed Dec 2 · Senate Commerce · Hearing on CHIPS Act implementation ([Senate hearing](https://www.congress.gov/event/x))"]
+
+
+def test_a_long_nomination_title_keeps_the_office_not_the_residences():
+    # 2026-11-30: "Hearing on nominations of Ashley Stow, of Texas, and Andrew Woodson, of Virginia, both…" lost the FEC
+    m = {"title": "Hearings to examine the nominations of Ashley Stow, of Texas, and Andrew Woodson, of Virginia, both "
+                  "to be a Member of the Federal Election Commission.", "chamber": "Senate", "type": "Hearing"}
+    assert upcoming.meeting_desc(m) == ("Hearing on nominations of Ashley Stow and Andrew Woodson to be Members of the "
+                                        "Federal Election Commission")
+    mk = {"title": "Business meeting to consider the nominations of Ashley Stow, of Texas, and Andrew Woodson, of "
+                   "Virginia, both to be a Member of the Federal Election Commission.", "chamber": "Senate"}
+    assert upcoming.meeting_desc(mk).endswith("to be Members of the Federal Election Commission")
+    assert "…" not in upcoming.meeting_desc(mk)
+
+
+def test_a_nominees_office_is_not_cut_inside_its_parentheses():
+    t = ("Business meeting to consider the nominations of Gary Shatswell, of Washington, to be an Assistant Secretary "
+         "(Information and Technology), Michael Tierney, of Pennsylvania, to be an Assistant Secretary (Office of "
+         "Accountability and Whistleblower Protection), and Maria Lopez, of Florida, to be Chairman of the Board of "
+         "Veterans' Appeals, all of the Department of Veterans Affairs.")
+    d = upcoming.meeting_desc({"title": t, "chamber": "Senate"}, in_scope=lambda x: "Whistleblower" in x)
+    assert "Michael Tierney to be Assistant Secretary (Office of Accountability and Whistleblower Protection)" in d
