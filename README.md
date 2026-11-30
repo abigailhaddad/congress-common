@@ -10,8 +10,9 @@ Each pins it by commit.
 - `committees.py`: short committee names ("House Oversight", "Senate HELP") for every committee on Congress.gov's
   119th-Congress list; `checks/build_committees.py` drafts the table.
 - `actions.py`: Congress.gov action text in plain English, one short form for every email ("Approved by Senate Commerce").
-- `checks.py`: the description rules (word limit, numbers and names in the source, no unnamed office, no restated
-  title, no official "A bill to ..." titles).
+- `checks.py`: the description rules (word limit, numbers and names in the source, no unnamed office, a law named
+  rather than cited by section number, acronyms spelled out unless familiar, no restated title, no official "A bill
+  to ..." titles).
 - `record.py`: the Congressional Record from GovInfo: the days with a Record (and gaps in its issue numbers, a day
   not posted yet), every section of a day with its text and members, boilerplate sections, who is speaking at a point
   in a section, and keyword patterns that match across the Record's line breaks. Used by tracker-weekly;

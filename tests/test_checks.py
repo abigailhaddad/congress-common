@@ -35,3 +35,36 @@ def test_adds_to_short_title_and_tracker_unnamed():
     assert checks.UNNAMED_THE.search("exempts the Secretary") and not checks.UNNAMED_THE.search("the Secretary of Energy")
     assert checks.quote_ok("“the Secretary may appoint employees”", "The Secretary may appoint employees. More.") is False
     assert checks.quote_ok("Secretary may appoint employees without regard", "The Secretary may appoint employees without regard.")
+
+
+def test_descriptions_name_laws_offices_and_bodies_not_numbers():
+    # transparency, Nov 16, 2026: "from disclosure under section 552(b)(4) of title 5"
+    src = ("Information submitted is exempt from disclosure under section 552(b)(4) of title 5, United States Code. "
+           "The Director of the Congressional Budget Office shall estimate savings. Section 7 of the Endangered Species "
+           "Act (16 U.S.C. 1536). The Commission (Federal Power Act) chairman may pay.")
+    ok = lambda s, title="X": checks.check_summary(s, src, title)  # noqa: E731
+    r = ok("Exempts customer information from disclosure under section 552(b)(4) of title 5.")
+    assert not r[0] and "Freedom of Information" in r[1]
+    assert ok("Exempts customer information from release under the Freedom of Information Act.")[0]   # cited by section
+    assert not checks.check_summary("Exempts records from the Freedom of Information Act.", "records", "X")[0]  # no cite
+    assert ok("Waives consultation under section 7 of the Endangered Species Act for general permits.")[0]
+    assert not ok("Explains section 2107 requiring data centers to pay costs.")[0]
+    assert not ok("Covers federal employees under title 5 chapter 63.")[0]
+    # Nov 16: "so the director ... scores", "the commission created under the Federal Power Act"
+    assert "CBO's director" in ok("Amends the budget law so the director scores preventive health savings.")[1]
+    assert ok("Amends the budget law so CBO's director scores preventive health savings.")[0]
+    assert not ok("Lets the chairman of the commission pay career appointees more.")[0]
+    assert ok("Lets FERC's chairman pay career appointees more.")[0]
+    assert checks.check_summary("Creates a CISA pilot program and sets the program's pay.", "CISA pilot program pay",
+                                "X")[0]                                    # named just before
+    assert ok("Lets the director of the Congressional Budget Office estimate savings.")[0]
+
+
+def test_acronyms_are_spelled_out_unless_known_in_the_title_or_a_bill_name():
+    src = "BAAJA changes NEPA. IIJA funding. NO FAKES Act. FAST-41 claims."
+    ok = lambda s, title="X": checks.check_summary(s, src, title)  # noqa: E731
+    assert "BAAJA" in ok("Floor speech explaining BAAJA's NEPA changes.")[1]   # permitting, Nov 19, 2026
+    assert not ok("Notes infrastructure awards, including IIJA funding.")[0]
+    assert ok("Urges passing the NO FAKES Act.")[0]
+    assert ok("Limits FAST-41 claims.")[0]
+    assert ok("Explains the BAAJA permitting changes.", "BAAJA explained")[0]
