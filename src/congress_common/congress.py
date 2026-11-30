@@ -83,7 +83,13 @@ def meeting_detail_fresh(m: dict) -> dict:
 FLOOR_URL = "https://docs.house.gov/floor/Download.aspx?file=/billsthisweek/{d:%Y%m%d}/{d:%Y%m%d}.xml"
 
 
-LEGIS = re.compile(r"^(H\.\s?R\.|S\.|H\.\s?Res\.|S\.\s?Res\.|H\.\s?J\.\s?Res\.|S\.\s?J\.\s?Res\.|H\.\s?Con\.\s?Res\.|S\.\s?Con\.\s?Res\.)\s*(\d+)")
+# A bill number: group 1 its type, group 2 its number. The floor schedule's <legis-num> is searched, not matched at
+# the start: most entries are just the number ("H.R. 7934", "H.R.1520"), but a vote on the Senate's changes to a House
+# bill is listed as "Senate amendment to H.R. 2347" (also "Senate Amendment to H.R.1520", "Senate amendments to H.R.
+# 7148", "S. Amdt. to H.R. 452"; SENATE_CHANGES). Matched at the start, these were skipped and never reached Coming up
+# (week of Nov 30, 2026: H.R. 2347, H.R. 4624, H.R. 1520).
+LEGIS = re.compile(r"(?<![A-Za-z.])(H\.\s?R\.|S\.|H\.\s?Res\.|S\.\s?Res\.|H\.\s?J\.\s?Res\.|S\.\s?J\.\s?Res\.|H\.\s?Con\.\s?Res\.|S\.\s?Con\.\s?Res\.)\s*(\d+)")
+SENATE_CHANGES = re.compile(r"(?i)^(?:Senate\s+amendments?|S\.\s?Amdt\.)\s+to\b")
 
 
 LEGIS_TYPE = {"H.R.": "hr", "S.": "s", "H.Res.": "hres", "S.Res.": "sres", "H.J.Res.": "hjres", "S.J.Res.": "sjres",
@@ -92,7 +98,8 @@ LEGIS_TYPE = {"H.R.": "hr", "S.": "s", "H.Res.": "hres", "S.Res.": "sres", "H.J.
 
 def house_floor_week(monday: dt.date, as_of_eastern: dt.datetime, congress: int) -> list[dict]:
     """Bills on the Majority Leader's weekly schedule for the week starting monday, as the schedule stood at
-    as_of_eastern (naive Eastern time): items added by then and not removed by then. [] if not published."""
+    as_of_eastern (naive Eastern time): items added by then and not removed by then. [] if not published.
+    senate_changes: the item is a House vote on the Senate's changes to the bill ("Senate amendment to H.R. 2347")."""
     try:
         raw = http.get(FLOOR_URL.format(d=monday))
     except http.NotFound:
@@ -109,12 +116,13 @@ def house_floor_week(monday: dt.date, as_of_eastern: dt.datetime, congress: int)
                 continue
             if rem and dt.datetime.fromisoformat(rem[:19]) <= as_of_eastern:
                 continue
-            m = LEGIS.match((it.findtext("legis-num") or "").strip())
+            num = (it.findtext("legis-num") or "").strip()
+            m = LEGIS.search(num)
             if not m:
                 continue
             t = LEGIS_TYPE.get(re.sub(r"\s+", "", m.group(1)))
             if not t:
                 continue
             out.append({"key": bill_key(congress, t, m.group(2)), "floor_text": " ".join((it.findtext("floor-text") or "").split()),
-                        "category": cat.get("type"), "week": str(monday)})
+                        "category": cat.get("type"), "week": str(monday), "senate_changes": bool(SENATE_CHANGES.match(num))})
     return out

@@ -51,6 +51,13 @@ NAME = r"[A-Z][A-Za-z.'’\-]+(?: [A-Z][A-Za-z.'’\-]+){1,3}"
 # "Inspector General" (Senate Homeland Security, Nov 19, 2026).
 NOMINEE = re.compile(rf"({NAME}), of (?:the )?[A-Z][A-Za-z ]+?, to be (?:an? |the )?(.+?)"
                      rf"(?=, (?:and )?{NAME}, of |, and {NAME}, |, (?:and )?(?:the )?nominations? |, vice |; |\.$|$)")
+# "..., Michael Tierney, of Pennsylvania, to be an Assistant Secretary (Office of Accountability and Whistleblower
+# Protection), and Maria Lopez, of Florida, to be Chairman of the Board of Veterans' Appeals, all of the Department of
+# Veterans Affairs": the last office in a run of nominees ends with the department the run shares (group_offices)
+# (anything after the department, like ", and a promotion list in the Coast Guard", is not an office: dropped)
+GROUP_TAIL = re.compile(r", (?:and )?(both|all|each) of (?:the )?([^,;]+)(?:[,;].*)?$")
+# what may stand between two nominees of one run: a comma, or a comma and "and"
+NOMINEE_GAP = re.compile(r",? (?:and )?")
 # "D' Avanzo" in Congress.gov's listing: a stray space after a surname's apostrophe
 NAME_SPACE = re.compile(r"(?<![\w'’])([A-Z]['’]) (?=[A-Z][a-z])")
 
@@ -58,6 +65,35 @@ NAME_SPACE = re.compile(r"(?<![\w'’])([A-Z]['’]) (?=[A-Z][a-z])")
 def fix_names(text: str) -> str:
     """'Maria D' Avanzo' -> 'Maria D'Avanzo'."""
     return NAME_SPACE.sub(r"\1", text or "")
+
+
+def group_offices(title: str) -> list[tuple[re.Match, str]]:
+    """Each NOMINEE match in title with its office, the department a run of nominees shares given to each of them.
+    Congress.gov names it once, after the run's last office ("..., all of the Department of Veterans Affairs";
+    "both" covers the last two). Shown alone, an office in the run lost its department ("Michael Tierney to be
+    Assistant Secretary (Office of Accountability and Whistleblower Protection)", Senate Veterans' Affairs markup,
+    Nov 18, 2026); now it is 'Assistant Secretary (Office of ...) at the Department of Veterans Affairs'. A run is
+    nominees listed one after another with only a comma or "and" between them; an office that already names a
+    department (outside its parentheses) is left as it is."""
+    ms = list(NOMINEE.finditer(title))
+    out = [[m, m.group(2)] for m in ms]
+    for j, m in enumerate(ms):
+        g = GROUP_TAIL.search(m.group(2))
+        if not g:
+            continue
+        dept = g.group(2)
+        first = j
+        while first > 0 and NOMINEE_GAP.fullmatch(title[ms[first - 1].end():ms[first].start()]):
+            first -= 1
+        if g.group(1) == "both":
+            first = max(first, j - 1)
+        if first == j:
+            continue                                    # a run of one: the title's own words are kept
+        out[j][1] = m.group(2)[:g.start()]
+        for k in range(first, j + 1):
+            if not re.search(r"\bDepartment\b", re.sub(r"\([^)]*\)", "", out[k][1])):
+                out[k][1] = T["office_department"].format(office=out[k][1], department=dept)
+    return [(m, o) for m, o in out]
 
 
 def meeting_kind(m: dict) -> str:
@@ -116,8 +152,8 @@ def meeting_desc(m: dict, bills_by_label: dict | None = None, in_scope=None) -> 
                 hits.append(label)
     if not hits:
         hits = screen_hits                               # none kept: the bills whose own words match the screen
-    noms = [T["nominee"].format(name=n.group(1), office=truncate(n.group(2), OFFICE_MAX))
-            for n in NOMINEE.finditer(title) if in_scope(n.group(0))]
+    noms = [T["nominee"].format(name=n.group(1), office=truncate(office, OFFICE_MAX))
+            for n, office in group_offices(title) if in_scope(n.group(0))]
     kind = meeting_kind(m)
     if hits or noms:
         what = hits + noms
@@ -176,8 +212,12 @@ def coming_up_block(x: dict, summary: str, in_scope=None) -> list[str]:
     else:
         w = dt.date.fromisoformat(x["floor_week"])
         st = short_title(x)
-        line = (f"- {T['floor_week'].format(date=f'{w:%b} {w.day}')} · {T['house_floor']} · {link(x['label'], x['url'])}"
+        line = (f"- {T['floor_week'].format(date=f'{w:%b} {w.day}')} · {T['house_floor']} · "
+                + (T["senate_changes"].format(bill=link(x['label'], x['url'])) if x.get("senate_changes")
+                   else link(x['label'], x['url']))
                 + (f" {esc(st)}" if st else ""))
+        if x.get("shown_above"):
+            return [line]                               # described higher in the email (due)
         if st and not adds_to(summary, st):
             return [line]
     if not summary:
@@ -251,8 +291,11 @@ def refresh(items: list[dict]) -> tuple[list[str], str]:
 
 
 def due(items: list[dict], as_of: dt.datetime | None, shown: set | None = None) -> list[dict]:
-    """Of items a pipeline already judged relevant: meetings still Scheduled and dated after as_of's day, floor
-    bills not already shown above (shown: bill keys), sorted by date, a joint hearing once."""
+    """Of items a pipeline already judged relevant: meetings still Scheduled and dated after as_of's day, and floor
+    bills, sorted by date, a joint hearing once. A floor bill already shown higher in the email (shown: bill keys)
+    stays, as a copy marked shown_above: its Coming up line gives the floor week without repeating the description.
+    It used to be dropped, so nothing in the email said the bill was coming to the floor (S. 3296, the Nov 16
+    workforce email's top item, was on the House schedule for the week of Nov 30)."""
     today = as_of.astimezone(EASTERN).date() if as_of else None
     out = []
     for x in items:
@@ -262,7 +305,7 @@ def due(items: list[dict], as_of: dt.datetime | None, shown: set | None = None) 
             if today and dt.date.fromisoformat(x["date"]) <= today:
                 continue
         elif shown and x.get("bill_key") in shown:
-            continue
+            x = {**x, "shown_above": True}
         out.append(x)
     return dedupe_joint(sorted(out, key=lambda x: (x.get("date") or x.get("floor_week") or "", x["id"])))
 
@@ -281,6 +324,8 @@ def record_line(x: dict, in_email: bool, tail: str = "", in_scope=None) -> str:
     (the pipeline's own notes, already escaped)."""
     when = x.get("date") or T["record_week_of"].format(week=x.get("floor_week"))
     what = x.get("label") or meeting_desc(x, None, in_scope)
+    if x.get("label") and x.get("senate_changes"):
+        what = T["senate_changes"].format(bill=what)
     status = x.get("status") or T["record_floor_status"]
     shown = T["record_in_email"] if in_email else T["record_not_in_email"]
     return f"- {when} · {link(what, x['url'])} · {T['record_status'].format(status=esc(status))} · {shown} · " + tail
