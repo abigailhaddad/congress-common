@@ -58,7 +58,7 @@ abbreviations: {Dept: department, Govt: government, Admin: administration}
 # stop that do not end a sentence.
 fallback:
   frame_verbs: [issued, published, proposed, announced, withdrew, corrected, extended, reopened, delayed, filed]
-  lead_ins: ["New this week:"]
+  lead_ins: ["New this week:", "Coming up:"]
   abbreviations: [Rep., Sen., Del., Comm., Res., Con., Rept., Inc., No., Nos., Dr., Jr., Sr., Mr., Ms., Mrs., St., Co., Corp., Ltd., Gen., Gov., Dept., Sec., Pub., Stat., v., vs.]
 
 # No date of any kind (the email's own date shows when it was sent), no hype, no question or exclamation.

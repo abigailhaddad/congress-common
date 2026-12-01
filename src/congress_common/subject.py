@@ -44,8 +44,9 @@ _MONTH = (r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|
           r"Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)")
 # "Nov 18", "November 18, 2026", "Dec. 2": a date (a month alone, "the November report", is not)
 DATE = re.compile(rf"\b{_MONTH}\.? \d{{1,2}}(?:st|nd|rd|th)?(?:, \d{{4}})?\b")
-# the same with what introduces it in the top item's text, for the fallback: " on Nov 18", ", Nov 18"
-_DATE_PHRASE = re.compile(rf"(?:,?\s+on)?,?\s+{DATE.pattern}")
+# the same with what introduces it in the top item's text, for the fallback: " on Nov 18", ", Nov 18", " for the week
+# of Nov 30" (a top item from the House floor schedule, congress-ai-weekly render.floor_lead)
+_DATE_PHRASE = re.compile(rf"(?:,?\s+on|\s+(?:for\s+)?the\s+week\s+of)?,?\s+{DATE.pattern}")
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿️]")
 
 # --------------------------------------------------------------- numbers (federal-ja-documents verify.py)
@@ -359,6 +360,7 @@ def fallback(top: str, max_chars: int = MAX_CHARS) -> str:
     s = _SPONSOR.sub("", s)
     s = re.sub(r"\s+([.,;:])", r"\1", s)
     s = re.sub(r"[,;:](?=[.,;:])", "", s).strip()
+    s = s[:1].upper() + s[1:]                          # after a lead-in: "Coming up: the House ..." -> "The House ..."
     sent = first_sentence(s).strip().rstrip(".,;: ")
     if len(sent) <= max_chars:
         return sent

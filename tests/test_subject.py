@@ -322,3 +322,24 @@ def test_ampersand_acronym_not_spelled_out_still_fails():
     assert any("OpenAI" in p for p in probs)
     # initials alone are not enough: "rules and directives" is not R&D
     assert not S.name_in_top("R&D", "the agency issues rules and directives")
+
+
+# A top item from the House floor schedule (congress-ai-weekly render.floor_lead; permitting, week of Nov 23, 2026)
+FLOOR = ("Coming up: the House floor schedule for the week of Nov 30 lists a vote on the Senate's changes to H.R. 2347, "
+         "Bipartisan American Affordability and Jobs Act of 2026 from Rep. Lloyd Smucker (R-PA). Overhauls federal "
+         "permitting, covering programmatic environmental documents, shared categorical exclusions, judicial review, "
+         "limits on claims for FAST-41 projects, Clean Water Act and transmission permitting.")
+
+
+def test_fallback_for_a_floor_schedule_top_item_drops_the_lead_in_and_the_week():
+    fb = S.fallback(FLOOR)
+    assert fb == "The House floor schedule lists a vote"
+    assert S.check(fb, FLOOR) == []
+    assert "week" not in fb.lower() and "Nov" not in fb and not fb.startswith("Coming up")
+
+
+def test_floor_schedule_top_item_subjects():
+    assert ok("House to vote on Senate changes to permitting overhaul", FLOOR)
+    assert ok("House to vote on Senate changes to H.R. 2347", FLOOR)
+    assert any("passes" in p for p in S.check("House passes Senate changes to H.R. 2347", FLOOR))
+    assert any("week of" in p for p in S.check("House vote week of Nov 30 on H.R. 2347", FLOOR))
