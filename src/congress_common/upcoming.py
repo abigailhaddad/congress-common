@@ -331,10 +331,14 @@ def upcoming_meetings(ms: list[dict], as_of: dt.datetime, excluded: dict, days: 
     return out
 
 
-def floor_entries(as_of: dt.datetime, congress_no: int, errors: list) -> list[dict]:
+def floor_entries(as_of: dt.datetime, congress_no: int, errors: list, votes: dict | None = None,
+                  get=None, actions_fn=None) -> list[dict]:
     """Bills on the House floor schedule for as_of's week and the next, as the schedule stood at as_of, each once:
-    {key, floor_text, category, week}. A week that can't be read is noted in `errors` and skipped. The Senate has
-    no machine-readable floor schedule."""
+    {key, floor_text, category, week, votes_checked}. A week that can't be read is noted in `errors` and skipped.
+    The Senate has no machine-readable floor schedule. A bill the House already voted on or took up on the floor
+    since its week's Monday (votes.check: the Clerk's roll calls and Congress.gov's actions) is left out, and what
+    was found goes in `votes`; when the Clerk can't be read, the entries stay with votes_checked False (a failure
+    printed to stderr, not put in `errors`, so it does not hold a send)."""
     today = as_of.astimezone(EASTERN).date()
     as_of_et = as_of.astimezone(EASTERN).replace(tzinfo=None)
     monday = today - dt.timedelta(days=today.weekday())
@@ -350,6 +354,10 @@ def floor_entries(as_of: dt.datetime, congress_no: int, errors: list) -> list[di
                 continue
             seen.add(f["key"])
             out.append(f)
+    from . import votes as _votes
+    out, info = _votes.check(out, today, get, actions_fn)
+    if votes is not None:
+        votes.update(info)
     return out
 
 
