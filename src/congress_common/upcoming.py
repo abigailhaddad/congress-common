@@ -276,6 +276,95 @@ def text_lacks_floor_title(floor_title: str, text: str) -> bool:
     return len(fw & title_words(text[:TEXT_HEAD])) / len(fw) < 0.5
 
 
+# ---------------------------------------------------------------- a bill renamed since its stored text
+
+def _is_short(r: dict) -> bool:
+    return "short" in r["type"].lower()
+
+
+def _short_first(rows: list[dict]) -> str:
+    """The bill's own short title among rows (Congress.gov lists the newest first), not one "for portions of this
+    bill" (H.R. 1's Senate text lists only "FEHB Protection Act of 2025", one part's), else a part's, else the first
+    title; "" if none."""
+    for ok in (lambda r: _is_short(r) and "portions" not in r["type"].lower(), _is_short, lambda r: True):
+        for r in rows:
+            if ok(r):
+                return r["title"]
+    return ""
+
+
+def renamed_since_text(rows: list[dict], versions: dict[str, str], package_id: str | None,
+                       text: str | None = None) -> str | None:
+    """The bill's current title when the stored text (package_id; text, its plain text, when at hand) is no longer the
+    bill as Congress.gov now names it, else None. For a bill that moved, the counterpart of renamed_on_floor: the
+    email must not describe it from that text.
+
+    rows: congress.bill_title_rows; versions: congress.text_versions (version code -> date). Titles of a version
+    Congress.gov lists after the stored one (a later date, no date, or no text yet: titles come a day or two after
+    the action, text can take longer) are the new ones; titles of the stored version and of every version dated on or
+    before it are the old ones. Renamed when none of the new titles matches an old one (renamed_on_floor's match:
+    same title_key, or half the distinctive words) and, with text, the opening of the text names none of the new
+    titles (text_names). Real cases, 2026: S. 1318 (Fallen Servicemembers Religious
+    Heritage Restoration Act, ES) passed the House on Apr 29 as the "Foreign Intelligence Accountability Act" (EAH);
+    S. 1383 (Veterans Accessibility Advisory Committee Act, ES) became the SAVE America Act (EAH, Feb 11); H.R. 5334
+    (SEED Act) passed the Senate on Aug 7 as the "Lindsey O. Graham Sanctioning Russia and Iran Act of 2026" (EAS);
+    H.R. 2347 (Survivor Justice Tax Prevention Act) on Nov 19 as the "Bipartisan American Affordability and Jobs
+    Act of 2026" (EAS). A bill passed under its own title with more added for parts of it is not renamed: one new
+    title matches (H.R. 3838, the House's 2026 defense authorization, passed with four more, among them the Coast
+    Guard Authorization Act of 2025). With each 2026 text version held while only the next version's titles are
+    listed (1,680 such steps in GovInfo's BILLSTATUS, Dec 1, 2026), this flags 12: the four above, H.R. 6719 (COP Act
+    -> Stop Sextortion Act), H.R. 5631 (a geothermal ombudsman bill passed as the Geothermal Energy Advancement Act),
+    and six whose introduced text had only an official title or another name for the same subject and got a short
+    title when reported (H.R. 839, 1319, 1320, 5213, 6472, 9436): those lose their description only until the
+    reported text is listed."""
+    held = congress.version_code(package_id)
+    if not held:
+        return None
+    held_date = versions.get(held, "")
+    old = {held} | {c for c, d in versions.items() if d and held_date and d <= held_date}
+    new = [r for r in rows if r["version"] and r["version"] not in old]
+    base = [r["title"] for r in rows if r["version"] in old]
+    if not new or not base:
+        return None
+    if not all(renamed_on_floor(r["title"], base) for r in new):
+        return None
+    if text is not None and any(text_names(r["title"], text) for r in new):
+        return None
+    return _short_first(new)
+
+
+def text_names(title: str, text: str) -> bool:
+    """True when the opening of the text (TEXT_HEAD characters) has the title as a phrase, compared by title_key
+    ("may be cited as the ``Northeast Lobsterman Protection Act of 2026''"). A phrase, not text_lacks_floor_title's
+    half of the words: S. 1383's Senate text (the Veterans Accessibility Advisory Committee Act) has "America" in
+    its enacting clause, half of "SAVE America Act"."""
+    k = title_key(title)
+    return bool(k) and f" {k} " in f" {title_key(text[:TEXT_HEAD])} "
+
+
+def title_for_text(display: str, rows: list[dict], package_id: str | None) -> str:
+    """The title to show for a bill described from package_id's text: the display title when it is one of that
+    version's titles (renamed_on_floor's match), else that version's first short title. Congress.gov's display title
+    can stay the old bill's long after a new text replaced it: S. 1383's is still "Veterans Accessibility Advisory
+    Committee Act of 2025" (Dec 1, 2026), though its newest text (EAH, Feb 11, 2026) is the SAVE America Act; H.R.
+    5334's stayed the SEED Act from the Senate's Aug 7 vote until Sep 19, after it became law. The display title is
+    kept when the version lists no short title of its own, and when it is one of the bill's official titles ("An act
+    to provide for reconciliation ...", H.R. 1, whose Senate text lists only a part's short title): it names no other
+    bill. (Not checks.OFFICIAL_TITLE: "Supporting Early-childhood Educators' Deductions Act" starts like a
+    resolution.) Of the 19,044 bills of the 119th Congress with dated text (GovInfo's BILLSTATUS, Dec 1, 2026), held
+    at their newest text, this changes two titles: S. 1318 and S. 1383."""
+    held = congress.version_code(package_id)
+    mine = [r for r in rows if held and r["version"] == held]
+    if not display:
+        return _short_first(mine)
+    official = {title_key(r["title"]) for r in rows if "official" in r["type"].lower()}
+    if title_key(display) in official or not any(_is_short(r) for r in mine):
+        return display                                  # an official title ("An act to ...") describes the whole text
+    if not renamed_on_floor(display, [r["title"] for r in mine]):
+        return display
+    return _short_first(mine)
+
+
 def coming_up_block(x: dict, summary: str, in_scope=None) -> list[str]:
     """One Coming up item; summary is its one-line description, dropped when it only restates the title."""
     if x["kind"] == "meeting":

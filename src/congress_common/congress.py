@@ -145,6 +145,36 @@ def floor_title(floor_text: str) -> str:
 def bill_titles(key: str) -> list[str]:
     """Every title Congress.gov lists for the bill (display, short and official titles, each version's), not cached:
     a bill renamed on the floor gets a new one."""
+    return [r["title"] for r in bill_title_rows(key)]
+
+
+def bill_title_rows(key: str) -> list[dict]:
+    """Every title Congress.gov lists for the bill, in its order, as {title, type, version}: version is the code of the
+    text version the title comes from ("IH", "EH", "EAS"), None for the display and popular titles. Not cached: a new
+    version's titles reach Congress.gov a day or two after the action that makes it (H.R. 2347 passed the Senate with
+    an amendment on Nov 19, 2026; its EAS title is dated Nov 21)."""
     c, t, n = key.split("-")
     d = http.get(f"{API}/bill/{c}/{t}/{n}/titles", {"format": "json", "limit": 250}, key="congress")
-    return [x.get("title") for x in d.get("titles") or [] if x.get("title")]
+    return [{"title": x["title"], "type": x.get("titleType") or "", "version": (x.get("billTextVersionCode") or None)}
+            for x in d.get("titles") or [] if x.get("title")]
+
+
+PACKAGE = re.compile(r"(BILLS-\d+[a-z]+?\d+([a-z]+))(?:\.(?:htm|xml|pdf))?$")
+
+
+def version_code(package_id: str | None) -> str | None:
+    """'BILLS-119hr185ih' (or a link ending in it) -> 'IH': the version code Congress.gov's titles carry."""
+    m = PACKAGE.search(str(package_id or ""))
+    return m.group(2).upper() if m else None
+
+
+def text_versions(text_json: dict) -> dict[str, str]:
+    """{version code: date} for the text versions in Congress.gov's /bill/.../text answer ("" when it gives no date,
+    as for some enrolled bills). Versions with no GovInfo bill package (a public law) are left out."""
+    out = {}
+    for v in text_json.get("textVersions") or []:
+        for f in v.get("formats") or []:
+            code = version_code(f.get("url"))
+            if code:
+                out[code] = max(out.get(code, ""), str(v.get("date") or "")[:10])
+    return out
