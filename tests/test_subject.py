@@ -254,7 +254,21 @@ def test_ask_parses_the_tool_call_and_strips_a_repeated_prefix():
 
     opts, usd = S.ask("AI news in Congress", AWARE, client=Client())
     assert opts == ["AWARE Act reported", "AWARE Act reported"]
-    assert usd == pytest.approx((1000 * 0.5 + 100 * 2.5) / 1e6)
+    assert usd == pytest.approx((1000 * 0.10 + 100 * 0.50) / 1e6)
+
+
+def test_haiku_price_is_pinned():
+    """Claude Haiku 5.5 list price (claude-api pricing table, 2026-11-03): $0.10 / $0.50 per million tokens up to 100K
+    prompt tokens, $0.50 / $2.50 above. The table priced every call at the long-prompt rate until 2026-12-01."""
+    assert S.CONFIG["model"] == "claude-haiku-5-5"
+    assert list(S.CONFIG["price_per_mtok"]) == [0.10, 0.50]
+    assert list(S.CONFIG["long_price_per_mtok"]) == [0.50, 2.50] and S.CONFIG["long_prompt_tokens"] == 100_000
+    U = type("U", (), {})
+    short, long_ = U(), U()
+    short.input_tokens, short.output_tokens = 100_000, 1_000
+    long_.input_tokens, long_.output_tokens = 100_001, 1_000
+    assert S.cost(short) == pytest.approx((100_000 * 0.10 + 1_000 * 0.50) / 1e6)
+    assert S.cost(long_) == pytest.approx((100_001 * 0.50 + 1_000 * 2.50) / 1e6)
 
 
 # ---------------------------------------------------------------- acronyms from the top item's own names (FR, Nov 16 and 23)

@@ -403,8 +403,11 @@ def prompt(name: str, max_chars: int = MAX_CHARS) -> str:
 
 
 def cost(usage) -> float:
-    pin, pout = CONFIG["price_per_mtok"]
-    return (getattr(usage, "input_tokens", 0) * pin + getattr(usage, "output_tokens", 0) * pout) / 1e6
+    """USD for one call: subject.yaml price_per_mtok, or long_price_per_mtok when the prompt is over long_prompt_tokens."""
+    tin = getattr(usage, "input_tokens", 0)
+    key = "long_price_per_mtok" if tin > CONFIG["long_prompt_tokens"] else "price_per_mtok"
+    pin, pout = CONFIG[key]
+    return (tin * pin + getattr(usage, "output_tokens", 0) * pout) / 1e6
 
 
 def ask(name: str, top: str, client=None, max_chars: int = MAX_CHARS) -> tuple[list[str], float]:

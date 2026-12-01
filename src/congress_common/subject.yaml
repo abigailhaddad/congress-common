@@ -19,8 +19,12 @@ max_chars: 60
 
 model: claude-haiku-5-5
 max_tokens: 400
-# USD per million tokens (input, output), Anthropic list price, Nov 2026 (federal-ja-documents analysis/llm.py)
-price_per_mtok: [0.50, 2.50]
+# USD per million tokens (input, output), Anthropic list price for Claude Haiku 5.5 (claude-api pricing table, cached
+# 2026-11-03): $0.10 / $0.50 for prompts up to 100K tokens, $0.50 / $2.50 for the whole request above that (subject.cost).
+# Was [0.50, 2.50], the long-prompt price, until 2026-12-01; a subject prompt is a few thousand tokens.
+price_per_mtok: [0.10, 0.50]
+long_prompt_tokens: 100000
+long_price_per_mtok: [0.50, 2.50]
 
 # Words the subject may use only if the top item uses them too (a regex each, case ignored): a bill introduced or
 # passed by one chamber is not law, a plan is not done.
