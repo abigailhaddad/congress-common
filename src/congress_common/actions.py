@@ -147,6 +147,11 @@ def plain(a: dict, bill_type: str = "") -> tuple[int, str] | None:
         return 0, T["debated"]
     if re.match(r"Motion to proceed to consideration of measure made in Senate", t):
         return 0, T["motion_to_proceed"]
+    # "Message on Senate action sent to the House": the formal notice of the other chamber's vote, often the week after
+    # it. As the week's only action it was dropped, and H.R. 2347 sat under "Bills that moved" with no line (Nov 24,
+    # 2026). Significance 0: lists of a bill's actions leave it out when anything else happened.
+    if m := re.match(r"Message on (Senate|House) action sent to the (House|Senate)", t, re.I):
+        return 0, T["message_sent"].format(chamber=m.group(1).title(), other=m.group(2).title())
     if DROP.search(t):
         return None
     if re.match(r"Signed by President", t, re.I):

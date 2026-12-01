@@ -229,3 +229,82 @@ def test_a_run_of_nominees_shares_the_department_named_after_it():
     assert upcoming.meeting_desc({"title": one, "chamber": "Senate"}, in_scope=lambda x: True) == (
         "Nomination hearing including Michael Tierney to be Assistant Secretary of Veterans Affairs (Office of "
         "Accountability and Whistleblower Protection)")
+
+
+def _schedule(name):
+    xml = (Path(__file__).parent / "fixtures" / name).read_text(encoding="utf-8")
+    import congress_common.http as h
+    orig = h.get
+    h.get = lambda u, *a, **k: xml
+    try:
+        return congress.house_floor_week(dt.date(2026, 11, 30), dt.datetime(2026, 11, 30, 22), 119)
+    finally:
+        h.get = orig
+
+
+def test_a_bill_renamed_on_the_floor_is_shown_by_its_floor_title_with_no_description():
+    # The schedule for the week of Nov 30, 2026 as updated Nov 30 at 21:30: "H.R. 185 Epstein Files Transparency Act
+    # II, as amended", added at 17:54. H.R. 185 is McGovern's 2025 "Responsible Legislating Act"; the House is using
+    # the number for new text, and Congress.gov lists none of the floor title. The emails called it the Responsible
+    # Legislating Act and described the 2025 text (SelectUSA semiconductor reports in the AI email; whistleblower
+    # identities in the transparency email).
+    by = {x["key"]: x for x in _schedule("house-floor-2026-11-30-2130.xml")}
+    f = by["119-hr-185"]
+    assert f["floor_text"] == "Epstein Files Transparency Act II, as amended"
+    assert f["floor_title"] == "Epstein Files Transparency Act II"
+    assert f["files"] == ["http://docs.house.gov/billsthisweek/20261130/H185_SUS_xml (1).pdf"]
+    congress_gov = ["Responsible Legislating Act", "To advance responsible policies."]   # its titles on Congress.gov, Nov 30
+    assert upcoming.renamed_on_floor(f["floor_title"], congress_gov)
+    x = {**floor(185, title=f["floor_title"]), "renamed_on_floor": True, "label": "H.R. 185",
+         "url": "https://www.congress.gov/bill/119th-congress/house-bill/185"}
+    assert upcoming.coming_up_block(x, "Amends the House Code of Official Conduct to bar members and staff from "
+                                       "publicly disclosing the identity of whistleblowers.") == [
+        "- Week of Nov 30 · House floor · [H.R. 185](https://www.congress.gov/bill/119th-congress/house-bill/185) "
+        "Epstein Files Transparency Act II"]
+
+
+def test_same_title_with_case_punctuation_year_or_as_amended_is_not_renamed():
+    assert not upcoming.renamed_on_floor("SHARE Act of 2026", ["SHARE Act"])
+    assert not upcoming.renamed_on_floor("Tyler’s Law", ["Tyler's Law"])
+    assert not upcoming.renamed_on_floor("CHILD Act of 2026, as amended", ["CHILD Act of 2026"])
+    assert not upcoming.renamed_on_floor("Bipartisan American Affordability and Jobs Act of 2026",
+                                         ["Survivor Justice Tax Prevention Act",
+                                          "Bipartisan American Affordability and Jobs Act of 2026"])
+    assert not upcoming.renamed_on_floor(
+        "To amend the Public Health Service Act to reauthorize the Stop, Observe, Ask, and Respond to Health and Wellness "
+        "Training Program", ["To amend the Public Health Service Act to reauthorize the Stop, Observe, Ask, and Respond "
+                             "to Health and Wellness Training Program, and for other purposes."])
+    assert not upcoming.renamed_on_floor("", ["Anything"])
+    # the schedule's own wording of the same bill (House schedules, May 11 to Nov 30, 2026)
+    for floor_t, cg in [
+            ("Securing Community Upgrades for a Resilient Grid (SECURE Grid) Act", "SECURE Grid Act"),
+            ("NEXUS for Families Act", "To require the Commissioner of U.S. Customs and Border Protection to link together "
+             "applications of family members throughout the NEXUS application process, and for other purposes."),
+            ("USCIRF Reauthorization Act of 2025", "United States Commission on International Religious Freedom Reauthorization Act of 2026"),
+            ("Censuring Representative Chuck Edwards", "In the matter of allegations relating to Representative Chuck Edwards."),
+            ("To provide for the equitable settlement of certain Indian land disputes regarding land in Illinois, and for other purposes.",
+             "A bill to provide for the equitable settlement of certain Indian land disputes regarding land in Illinois, and for other purposes."),
+            ("Reimbursable Screening Service Program Extension Act of 2026", "Reimbursable Screening Services Program Extension Act of 2026"),
+            ("School-Based Health Centers Reauthorization Act of 2026",
+             "To amend the Public Health Service Act to reauthorize the school-based health centers grant program.")]:
+        assert not upcoming.renamed_on_floor(floor_t, [cg]), floor_t
+    assert upcoming.renamed_on_floor("Epstein Files Transparency Act II", ["Responsible Legislating Act", "To advance responsible policies."])
+
+
+def test_floor_title_drops_as_amended_only():
+    assert congress.floor_title("Tyler’s Law, as amended") == "Tyler’s Law"
+    assert congress.floor_title("CHILD Act of 2026, as amended ") == "CHILD Act of 2026"
+    assert congress.floor_title("Muhammad Ali American Boxing Revival Act of 2026 ") == "Muhammad Ali American Boxing Revival Act of 2026"
+
+
+def test_stored_text_that_lacks_the_floor_title_is_the_old_bill():
+    # once the House passes H.R. 185, Congress.gov lists "Epstein Files Transparency Act II" within a day, but GovInfo's
+    # newest text can stay the 2025 introduced text (the Responsible Legislating Act) for days
+    fx = Path(__file__).parent / "fixtures"
+    old = (fx / "BILLS-119hr185ih-head.txt").read_text(encoding="utf-8")
+    assert upcoming.text_lacks_floor_title("Epstein Files Transparency Act II", old)
+    assert not upcoming.text_lacks_floor_title("Responsible Legislating Act", old)
+    # H.R. 5267's short title starts at character 4,121 of its reported text
+    franchise = (fx / "BILLS-119hr5267rh-head.txt").read_text(encoding="utf-8")
+    assert not upcoming.text_lacks_floor_title("American Franchise Act", franchise)
+    assert not upcoming.text_lacks_floor_title("Anything", "")

@@ -193,6 +193,89 @@ def committee_short(name: str) -> tuple[str, bool]:
     return committees.short(name)
 
 
+# ---------------------------------------------------------------- a bill renamed on the floor
+
+def title_key(t: str) -> str:
+    """A title reduced for comparison: case, quote marks, punctuation, ", as amended", a leading "Senate amendment
+    to", a trailing year ("of 2026") and a trailing "and for other purposes" don't count."""
+    t = " ".join(str(t or "").split()).lower().replace("’", "'").replace("‘", "'")
+    t = congress.AS_AMENDED.sub("", t)
+    t = re.sub(r"^(?:senate|house)\s+amendments?\s+to\s+", "", t)
+    t = re.sub(r"[,;]?\s*and for other purposes\.?$", "", t)
+    t = re.sub(r"[^a-z0-9 ]+", "", t.replace("'", "")).strip()
+    t = re.sub(r"\s+of\s+(?:19|20)\d\d$", "", t)
+    return " ".join(t.split())
+
+
+# words that say nothing about which bill it is
+TITLE_STOP = {"a", "an", "the", "of", "to", "for", "and", "or", "in", "on", "at", "by", "with", "from", "as", "act", "acts",
+              "bill", "resolution", "joint", "concurrent", "other", "purposes", "certain", "united", "states", "code",
+              "amend", "amended", "amendment", "amendments", "senate", "house"}
+
+
+def _stem(w: str) -> str:
+    """'families' -> 'family', 'services' -> 'service', 'reauthorize'/'reauthorization' -> 'reauthoriz'."""
+    for suf, rep in (("ization", "iz"), ("ies", "y"), ("ing", ""), ("ize", "iz"), ("es", "e"), ("s", "")):
+        if len(w) > len(suf) + 2 and w.endswith(suf):
+            return w[: -len(suf)] + rep
+    return w
+
+
+def title_words(t: str) -> set[str]:
+    """The distinctive words of a title, stemmed; years and roman numerals ("Act II", "TITLE II" in a bill's text) left out."""
+    return {_stem(w) for w in title_key(t).split()
+            if w not in TITLE_STOP and not re.fullmatch(r"(?:19|20)\d\d|[ivx]+", w)}
+
+
+def renamed_on_floor(floor_title: str, titles: list[str]) -> bool:
+    """True when the floor schedule names the bill by a title that matches none Congress.gov lists for it. The House
+    sometimes uses an old bill as a vehicle for new text: the week of Nov 30, 2026 it scheduled "H.R. 185 Epstein
+    Files Transparency Act II, as amended", a new text in place of McGovern's 2025 "Responsible Legislating Act",
+    which is still the bill's only short title on Congress.gov. Its stored text is not what the House votes on, so it
+    must not be described from it (or screened on it): the floor title is shown instead, with no description.
+
+    A title matches when, after title_key, it is the same, or when half or more of the distinctive words of one are
+    in the other (either way round). The schedule often words a title its own way: "Securing Community Upgrades for
+    a Resilient Grid (SECURE Grid) Act" for the "SECURE Grid Act", "NEXUS for Families Act" for a bill Congress.gov
+    lists only by its official title ("To require the Commissioner ... to link together applications of family
+    members throughout the NEXUS application process"), "USCIRF Reauthorization Act of 2025" for "United States
+    Commission on International Religious Freedom Reauthorization Act of 2026". Comparing title_key alone flagged 18 of
+    the 334 bill entries on the 13 House schedules from May 11 to Nov 30, 2026; this flags two, H.R. 185 and H. Res. 1299
+    ("21st Century ROAD to Housing Act", a rule whose Congress.gov title is "Providing for the concurrence by the
+    House in the Senate amendment to H.R. 6644, with amendment"; shown by its floor title with no description)."""
+    k = title_key(floor_title)
+    if not k:
+        return False
+    fw = title_words(floor_title)
+    for t in titles:
+        if not t:
+            continue
+        if title_key(t) == k:
+            return False
+        tw = title_words(t)
+        if fw and tw and (len(fw & tw) / len(fw) >= 0.5 or len(fw & tw) / len(tw) >= 0.5):
+            return False
+    return True
+
+
+TEXT_HEAD = 8000   # characters of a bill's text where its titles are (official title, "may be cited as")
+
+
+def text_lacks_floor_title(floor_title: str, text: str) -> bool:
+    """True when fewer than half of the floor title's distinctive words (title_words) are in the opening of the bill's
+    stored text. A second guard behind renamed_on_floor: once the House passes a renamed bill, Congress.gov adds the
+    new title within a day, but the passed text can take days to reach GovInfo, so the newest stored text is still
+    the old bill. H.R. 185's stored text (BILLS-119hr185ih, the Responsible Legislating Act) has one of the three
+    ("files"). H.R. 5267's short title, "American Franchise Act", starts at character 4,121 of its reported text.
+    Of the 334 bill entries on the House schedules from May 11 to Nov 30, 2026, checked against each bill's newest
+    text as of Nov 30, only H.R. 185 is under half (H.R. 1744, "USCIRF Reauthorization Act", is at half). Empty text: False
+    (nothing to compare; the item is screened on its floor text alone anyway)."""
+    fw = title_words(floor_title)
+    if not fw or not (text or "").strip():
+        return False
+    return len(fw & title_words(text[:TEXT_HEAD])) / len(fw) < 0.5
+
+
 def coming_up_block(x: dict, summary: str, in_scope=None) -> list[str]:
     """One Coming up item; summary is its one-line description, dropped when it only restates the title."""
     if x["kind"] == "meeting":
@@ -216,8 +299,9 @@ def coming_up_block(x: dict, summary: str, in_scope=None) -> list[str]:
                 + (T["senate_changes"].format(bill=link(x['label'], x['url'])) if x.get("senate_changes")
                    else link(x['label'], x['url']))
                 + (f" {esc(st)}" if st else ""))
-        if x.get("shown_above"):
-            return [line]                               # described higher in the email (due)
+        if x.get("shown_above") or x.get("renamed_on_floor"):
+            return [line]                               # described higher in the email (due); or renamed on the floor
+                                                        # (renamed_on_floor): its stored text is not what is voted on
         if st and not adds_to(summary, st):
             return [line]
     if not summary:

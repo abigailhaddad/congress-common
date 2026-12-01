@@ -14,6 +14,7 @@ actions:
   calendar: Placed on the calendar
   debated: Debated in the Senate
   motion_to_proceed: Senate moved to take up the bill
+  message_sent: "{chamber} formally notified the {other} of its action on the bill"   # "Message on Senate action sent to the House"
   signed: Signed by the President
   vetoed: Vetoed by the President
   presented: Sent to the President

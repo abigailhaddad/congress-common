@@ -99,7 +99,8 @@ LEGIS_TYPE = {"H.R.": "hr", "S.": "s", "H.Res.": "hres", "S.Res.": "sres", "H.J.
 def house_floor_week(monday: dt.date, as_of_eastern: dt.datetime, congress: int) -> list[dict]:
     """Bills on the Majority Leader's weekly schedule for the week starting monday, as the schedule stood at
     as_of_eastern (naive Eastern time): items added by then and not removed by then. [] if not published.
-    senate_changes: the item is a House vote on the Senate's changes to the bill ("Senate amendment to H.R. 2347")."""
+    senate_changes: the item is a House vote on the Senate's changes to the bill ("Senate amendment to H.R. 2347").
+    floor_title: the floor text minus ", as amended" (floor_title); files: the schedule's links to the text it lists."""
     try:
         raw = http.get(FLOOR_URL.format(d=monday))
     except http.NotFound:
@@ -123,6 +124,27 @@ def house_floor_week(monday: dt.date, as_of_eastern: dt.datetime, congress: int)
             t = LEGIS_TYPE.get(re.sub(r"\s+", "", m.group(1)))
             if not t:
                 continue
-            out.append({"key": bill_key(congress, t, m.group(2)), "floor_text": " ".join((it.findtext("floor-text") or "").split()),
+            floor_text = " ".join((it.findtext("floor-text") or "").split())
+            out.append({"key": bill_key(congress, t, m.group(2)), "floor_text": floor_text,
+                        "floor_title": floor_title(floor_text),
+                        "files": [f.get("doc-url") for f in it.iter("file") if f.get("doc-url")],
                         "category": cat.get("type"), "week": str(monday), "senate_changes": bool(SENATE_CHANGES.match(num))})
     return out
+
+
+# ", as amended" after a floor title: the House will vote on the bill with changes (a suspension's amendment)
+AS_AMENDED = re.compile(r"(?i),?\s*as amended\s*$")
+
+
+def floor_title(floor_text: str) -> str:
+    """The bill's name as the floor schedule gives it: 'Epstein Files Transparency Act II, as amended' ->
+    'Epstein Files Transparency Act II'."""
+    return AS_AMENDED.sub("", " ".join((floor_text or "").split())).strip()
+
+
+def bill_titles(key: str) -> list[str]:
+    """Every title Congress.gov lists for the bill (display, short and official titles, each version's), not cached:
+    a bill renamed on the floor gets a new one."""
+    c, t, n = key.split("-")
+    d = http.get(f"{API}/bill/{c}/{t}/{n}/titles", {"format": "json", "limit": 250}, key="congress")
+    return [x.get("title") for x in d.get("titles") or [] if x.get("title")]

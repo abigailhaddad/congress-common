@@ -63,7 +63,16 @@ def test_actions_in_plain_english():
              committees=["Oversight and Government Reform Committee"]) == "Sent to House Oversight"
     assert p("On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote. (text: CR H6262-6264)") == "Passed the House by voice vote"
     assert p("Resolution agreed to in Senate without amendment and with a preamble by Unanimous Consent.") == "Agreed to in the Senate by unanimous consent"
-    assert p("Message on Senate action sent to the House.") is None
+    # the formal notice of the other chamber's vote: a line of its own (H.R. 2347's only action the week of Nov 23,
+    # 2026; it sat under "Bills that moved" with nothing under it), significance 0 so a bill's list leaves it out
+    assert p("Message on Senate action sent to the House.") == "Senate formally notified the House of its action on the bill"
+    assert actions.plain({"text": "Message on House action sent to the Senate."}, "s") == (
+        0, "House formally notified the Senate of its action on the bill")
+    assert actions.lines([{"date": "2026-11-20", "text": "Passed Senate with an amendment by Unanimous Consent."},
+                          {"date": "2026-11-24", "text": "Message on Senate action sent to the House."}], "hr") == [
+        ("2026-11-20", "Passed the Senate with changes by unanimous consent")]
+    assert actions.lines([{"date": "2026-11-24", "text": "Message on Senate action sent to the House."}], "hr") == [
+        ("2026-11-24", "Senate formally notified the House of its action on the bill")]
     assert p("Motion by Senator Thune to commit to Senate Committee on Finance with instructions (SA 6888) fell when cloture was invoked.") is None
     assert actions.dropped({"text": "Message on Senate action sent to the House."})
     assert not actions.dropped({"text": "Some new kind of action (consideration: CR S1). Calendar No. 12."})
