@@ -317,6 +317,15 @@ def _clean_end(words: list[str]) -> list[str]:
     return words
 
 
+def _phrase_ends(words: list[str], k: int) -> bool:
+    """Whether a phrase ends after words[:k]: before a small word, or after a comma, semicolon or colon, but not inside
+    a name ("Commerce, Science, and Transportation Committee")."""
+    nxt = words[k]
+    if words[k - 1].endswith(",") and (nxt[:1].isupper() or nxt.lower() in ("and", "or")):
+        return False
+    return nxt.lower() in _DANGLING or words[k - 1].endswith((",", ";", ":"))
+
+
 def cut(s: str, n: int) -> str:
     """s cut at a word to at most n characters, ending cleanly: no ellipsis, no small word or punctuation left at the
     end, no open parenthesis. Prefers to end where a phrase ends (before a small word or after a comma): 'Protecting
@@ -330,8 +339,7 @@ def cut(s: str, n: int) -> str:
         if not c or c.count("(") != c.count(")"):
             continue
         anyc = c
-        nxt = words[k].lower() if k < len(words) else ""
-        if k == len(words) or nxt in _DANGLING or words[k - 1].endswith((",", ";", ":")):
+        if k == len(words) or _phrase_ends(words, k):
             good = c
     return good if len(good.split()) >= 2 else anyc
 
@@ -363,7 +371,9 @@ def fallback(top: str, max_chars: int = MAX_CHARS) -> str:
             if len(short.split()) >= 2:
                 return f"{label.group(1)} {short}"
         return label.group(1)
-    breaks = [m.start() for m in re.finditer(r"[,;:](?=\s)", sent) if m.start() <= max_chars]
+    # a break inside a name ("The Senate Commerce, Science, and Transportation Committee") is not a clause break
+    breaks = [m.start() for m in re.finditer(r"[;:](?=\s)|,(?=\s+(?!and\b|or\b)[a-z0-9\"'])", sent)
+              if m.start() <= max_chars]
     for b in reversed(breaks):
         head = " ".join(_clean_end(sent[:b].split()))
         if len(head.split()) >= 3 and head.count("(") == head.count(")"):

@@ -143,6 +143,11 @@ FEC = ("Senate Rules held a nomination hearing on Nov 17: Hearing on nominations
 CLOUD = ("Rep. Michael Cloud (R-TX) introduced H.R. 10971 on November 10 to provide an exemption to certain floating dry "
          "docks in Ingleside, Texas, from the Jones Act.")
 
+# tracker-weekly PRA opening, Nov 23 dry run (2026-12-01): the fallback was "The Senate Commerce, Science"
+COLLUDE = ("The Senate Commerce, Science, and Transportation Committee approved S. 69, the COLLUDE Act, with changes on "
+           "November 18. It would borrow the Paperwork Reduction Act's definition of agency for a provision on loss of "
+           "protection in cases of governmental censorship.")
+
 
 @pytest.mark.parametrize("top,want", [
     (WORKERS, "S. 3296 passed the Senate by unanimous consent"),         # the bill's number and what happened
@@ -153,13 +158,14 @@ CLOUD = ("Rep. Michael Cloud (R-TX) introduced H.R. 10971 on November 10 to prov
     (FEC, "Senate Rules held a nomination hearing"),                      # up to a clause break
     (BRIDGE, "Rep. Vince Fong introduced H.R. 11055, the BRIDGE AI Act"),  # "Rep." does not end the sentence
     (CLOUD, "Rep. Michael Cloud introduced H.R. 10971"),                  # not "... to provide"
+    (COLLUDE, "The Senate Commerce, Science, and Transportation Committee"),   # a comma inside a name is no break
 ])
 def test_fallback(top, want):
     assert S.fallback(top) == want
 
 
 def test_fallback_never_has_an_ellipsis_a_date_a_frame_or_a_dangling_word():
-    for top in (AWARE, BAAJA, FIRES, BRIDGE, WORKERS, EOP, FEC, CLOUD, MONEY, NRC, NHTSA):
+    for top in (AWARE, BAAJA, FIRES, BRIDGE, WORKERS, EOP, FEC, CLOUD, COLLUDE, MONEY, NRC, NHTSA):
         for n in (25, 40, 60):
             f = S.fallback(top, n)
             assert f and len(f) <= n and "…" not in f and "..." not in f, (top, n, f)
