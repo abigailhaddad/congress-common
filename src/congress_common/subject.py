@@ -176,18 +176,22 @@ _SMALL = {"of", "and", "for", "the", "on", "in", "to", "&"}
 
 def initials(top: str) -> set[str]:
     """The initials of every whole name (a run of capitalized words) in the top item, with and without the small words
-    inside it: 'The Nuclear Regulatory Commission' -> NRC; 'Department of Defense' -> DD, DOD. A possessive ends a
-    name: "Transportation's National Highway Traffic Safety Administration" -> NHTSA, never TSA (casefolded)."""
+    inside it, and of the part after each small word: 'The Nuclear Regulatory Commission' -> NRC; 'Department of
+    Defense' -> DD, DOD; 'Members of the Federal Election Commission' -> FEC. A possessive ends a name: "Transportation's National Highway Traffic Safety Administration" -> NHTSA, never TSA (casefolded)."""
     out = set()
     text = re.sub(r"(\w)'s\b", r"\1 ,", norm(top))          # "Transportation's National" -> two names
     for run in re.findall(r"[A-Z][\w&.-]*(?:\s+(?:(?:of|and|for|the|on|in|to|&)\s+)*[A-Z][\w&.-]*)*", text):
         words = run.split()
-        if words and words[0].casefold() == "the":
-            words = words[1:]
-        for keep_small in (False, True):
-            letters = "".join(w[0] for w in words if keep_small or w.casefold() not in _SMALL).casefold()
-            if len(letters) >= 3:
-                out.add(letters)
+        # the whole run, and the part after each small word: "Members of the Federal Election Commission" -> FEC
+        starts = [0] + [i + 1 for i, w in enumerate(words[:-1]) if w.casefold() in _SMALL]
+        for st in starts:
+            part = words[st:]
+            while part and part[0].casefold() in _SMALL:
+                part = part[1:]
+            for keep_small in (False, True):
+                letters = "".join(w[0] for w in part if keep_small or w.casefold() not in _SMALL).casefold()
+                if len(letters) >= 3:
+                    out.add(letters)
     return out
 
 

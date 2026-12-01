@@ -243,6 +243,14 @@ def test_acronym_made_from_a_name_in_the_top_item_passes():
     assert S.check("XRC proposes driver survey", NHTSA) == ["names not in the top item: ['XRC']"]
 
 
+def test_acronym_of_the_name_after_a_small_word():
+    # congress-transparency, Nov 16: the hearing on nominees "to be Members of the Federal Election Commission"
+    top = ("Senate Rules held a nomination hearing on Nov 17: Hearing on nominations of Ashley Stow and Andrew Woodson "
+           "to be Members of the Federal Election Commission (Senate nomination hearing).")
+    assert ok("Senate Rules hearing on FEC nominees", top)
+    assert "fec" in S.initials(top) and "ec" not in S.initials(top)
+
+
 def test_two_letter_acronyms_are_not_guessed_from_initials():
     assert S.check("Bill on HT safety", NHTSA) == ["names not in the top item: ['HT']"]
 
