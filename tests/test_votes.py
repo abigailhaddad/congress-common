@@ -2,6 +2,7 @@
 2026-12-01: roll 327 (Nov 19, H R 4464), 328 (Nov 30, S 4394), 329 (Nov 30, H R 3100, the newest real roll) and 330
 (past the end: 200 with '<xml>Error sanitizing file ...</xml>')."""
 import datetime as dt
+import json
 import re
 from pathlib import Path
 
@@ -76,17 +77,48 @@ def test_a_roll_call_before_the_monday_does_not_count():
     assert [e["key"] for e in kept] == ["119-hr-4464"]
 
 
-def test_a_house_floor_action_on_congress_gov_drops_it_too():
-    acts = [{"actionDate": "2026-12-01", "sourceSystem": {"code": 2}, "text": "Considered as unfinished business."}]
-    kept, info = votes.check([entry("119-hr-2347")], TODAY, clerk(), lambda key: acts)
-    assert kept == [] and "Considered as unfinished business" in info["dropped"]["119-hr-2347"][0]
-    # the Rules Committee reporting the rule, a Senate action, or an older House action: not floor consideration
-    other = [{"actionDate": "2026-11-30", "sourceSystem": {"code": 2},
-              "text": "Rules Committee Resolution H. Res. 1600 Reported to House."},
-             {"actionDate": "2026-11-30", "sourceSystem": {"code": 0}, "text": "Message on Senate action sent to the House."},
-             {"actionDate": "2026-11-24", "sourceSystem": {"code": 2}, "text": "Received in the House."}]
-    kept, _ = votes.check([entry("119-hr-2347")], TODAY, clerk(), lambda key: other)
-    assert [e["key"] for e in kept] == ["119-hr-2347"]
+# Congress.gov's actions for four bills on the House schedule for the week of Nov 30, recorded Dec 1, 2026
+ACTIONS = json.loads((FIX / "house_actions_2026-12-01.json").read_text(encoding="utf-8"))
+
+
+def test_only_a_vote_outcome_on_congress_gov_drops_a_bill():
+    """S. 3296 passed by voice vote and H.R. 3100 by roll call on Nov 30: dropped. S. 4631 and S. 4850 were debated
+    and their votes postponed after an objection: still coming up (Abigail, Dec 1)."""
+    entries = [entry(k) for k in ("119-s-4631", "119-s-4850", "119-s-3296", "119-hr-3100")]
+    no_rolls = clerk(last=327)                                    # Congress.gov alone decides here
+    kept, info = votes.check(entries, TODAY, no_rolls, lambda key: ACTIONS[key])
+    assert [e["key"] for e in kept] == ["119-s-4631", "119-s-4850"]
+    assert sorted(info["dropped"]) == ["119-hr-3100", "119-s-3296"]
+    assert any("Agreed to by voice vote" in x for x in info["dropped"]["119-s-3296"])
+    assert any("(Roll no. 329)" in x for x in info["dropped"]["119-hr-3100"])
+    for key in ("119-s-4631", "119-s-4850"):                     # none of their floor actions is an outcome
+        assert votes.house_floor_actions(ACTIONS[key], MON) == []
+
+
+def test_outcome_texts():
+    def drops(text):
+        return bool(votes.house_floor_actions([{"actionDate": "2026-12-01", "sourceSystem": {"code": 2},
+                                                "text": text}], MON))
+    for t in ("On motion to suspend the rules and pass the bill Agreed to by voice vote.",
+              "Motion to reconsider laid on the table Agreed to without objection.",
+              "On motion that the House agree to the Senate amendment Agreed to by recorded vote: 216 - 212 (Roll no. 340).",
+              "On passage Passed by recorded vote: 220 - 210 (Roll no. 341).",
+              "On motion to suspend the rules and pass the bill Failed by the Yeas and Nays: (2/3 required): 200 - 220."):
+        assert drops(t), t
+    for t in ("Considered under suspension of the rules.", "Considered as unfinished business.",
+              "DEBATE - The House proceeded with forty minutes of debate on S. 4631.",
+              "Mr. Grothman moved to suspend the rules and pass the bill, as amended.",
+              "At the conclusion of debate, the Yeas and Nays were demanded and ordered. Pursuant to the provisions of "
+              "clause 8, rule XX, the Chair announced that further proceedings on the motion would be postponed.",
+              "Rules Committee Resolution H. Res. 1600 Reported to House.",
+              "On agreeing to the Smith amendment (A001) Agreed to by voice vote.",
+              "On motion to recommit Failed by recorded vote: 200 - 215 (Roll no. 339)."):
+        assert not drops(t), t
+    # a Senate action, or a House outcome before the floor week's Monday: not counted
+    assert not votes.house_floor_actions([{"actionDate": "2026-11-30", "sourceSystem": {"code": 0},
+                                           "text": "Passed Senate with an amendment."}], MON)
+    assert not votes.house_floor_actions([{"actionDate": "2026-11-19", "sourceSystem": {"code": 2},
+                                           "text": "On passage Passed by voice vote."}], MON)
 
 
 def test_clerk_unreadable_keeps_the_lines_but_marks_them_unchecked(capsys):

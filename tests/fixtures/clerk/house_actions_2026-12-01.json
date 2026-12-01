@@ -1,0 +1,230 @@
+{
+ "119-s-4631": [
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H37210",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "At the conclusion of debate, the chair put the question on the motion to suspend the rules. Mr. Grothman objected to the vote on the grounds that a quorum was not present. Further proceedings on the motion were postponed. The point of no quorum was considered as withdrawn.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H8D000",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "DEBATE - The House proceeded with forty minutes of debate on S. 4631.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H30000",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "Considered under suspension of the rules.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H30300",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "Mr. Grothman moved to suspend the rules and pass the bill, as amended.",
+   "type": "Floor"
+  }
+ ],
+ "119-s-4850": [
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H37210",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "At the conclusion of debate, the chair put the question on the motion to suspend the rules. Ms. Lee (FL) objected to the vote on the grounds that a quorum was not present. Further proceedings on the motion were postponed. The point of no quorum was considered as withdrawn.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H8D000",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "DEBATE - The House proceeded with forty minutes of debate on S. 4850.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H30000",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "Considered under suspension of the rules.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H30300",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "Ms. Lee (FL) moved to suspend the rules and pass the bill.",
+   "type": "Floor"
+  }
+ ],
+ "119-s-3296": [
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H38310",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "Motion to reconsider laid on the table Agreed to without objection.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H37300",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "On motion to suspend the rules and pass the bill Agreed to by voice vote.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "8000",
+   "sourceSystem": {
+    "code": 9,
+    "name": "Library of Congress"
+   },
+   "text": "Passed/agreed to in House: On motion to suspend the rules and pass the bill Agreed to by voice vote.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H8D000",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "DEBATE - The House proceeded with forty minutes of debate on S. 3296.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H30000",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "Considered under suspension of the rules.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H30300",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "Mr. Walberg moved to suspend the rules and pass the bill.",
+   "type": "Floor"
+  }
+ ],
+ "119-hr-3100": [
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H38310",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "Motion to reconsider laid on the table Agreed to without objection.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H37300",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "On motion to suspend the rules and pass the bill, as amended Agreed to by the Yeas and Nays: (2/3 required): 390 - 1 (Roll no. 329).",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "8000",
+   "sourceSystem": {
+    "code": 9,
+    "name": "Library of Congress"
+   },
+   "text": "Passed/agreed to in House: On motion to suspend the rules and pass the bill, as amended Agreed to by the Yeas and Nays: (2/3 required): 390 - 1 (Roll no. 329).",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H30000",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "Considered as unfinished business.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H37220",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "At the conclusion of debate, the Yeas and Nays were demanded and ordered. Pursuant to the provisions of clause 8, rule XX, the Chair announced that further proceedings on the motion would be postponed.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H8D000",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "DEBATE - The House proceeded with forty minutes of debate on H.R. 3100.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H30000",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "Considered under suspension of the rules.",
+   "type": "Floor"
+  },
+  {
+   "actionDate": "2026-11-30",
+   "actionCode": "H30300",
+   "sourceSystem": {
+    "code": 2,
+    "name": "House floor actions"
+   },
+   "text": "Mr. Fry moved to suspend the rules and pass the bill, as amended.",
+   "type": "Floor"
+  }
+ ]
+}

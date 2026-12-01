@@ -9,8 +9,9 @@ send. Two checks, both from the floor week's Monday on:
   ("H R 2347"). Past the last real roll the Clerk still answers 200, with a short body that has no <action-date>
   ('<xml>Error sanitizing file "roll350.xml". Please try again.</xml>', Dec 1, 2026), so the newest real roll is
   found by probing for <action-date>, and the scan runs back from it until a roll's action-date is before the Monday;
-- Congress.gov's actions for the bill (not cached): any action from the House floor (sourceSystem code 2) dated
-  on or after the Monday, other than the Rules Committee reporting the rule for it, which is not floor consideration.
+- Congress.gov's actions for the bill (not cached): an action from the House floor (sourceSystem code 2) dated on
+  or after the Monday that records a vote's outcome on the bill (OUTCOME): passed, agreed to, failed, by voice or
+  recorded vote. Debate, consideration, or a vote postponed is not one (2026-12-01, Abigail): the bill stays.
 
 A bill that either check finds is dropped from Coming up. If the Clerk feed can't be read, nothing is dropped on its
 account, the failure is printed to stderr and returned (``checked`` False), and a pipeline must not build a top item
@@ -115,9 +116,20 @@ def rolls_since(monday: dt.date, today: dt.date, get=None) -> list[dict]:
     return out
 
 
+# A House floor action that records a vote's outcome on the bill ("On motion to suspend the rules and pass the bill
+# Agreed to by voice vote.", "... Agreed to by the Yeas and Nays: ... (Roll no. 329).", "Passed", "Failed", and the
+# "Motion to reconsider laid on the table Agreed to without objection." that follows a passage). Debate, consideration,
+# a motion made, a vote demanded or postponed ("Mr. Grothman objected to the vote ... Further proceedings on the motion
+# were postponed.", S. 4631, Nov 30, 2026) records no outcome: the vote is still to come.
+OUTCOME = re.compile(r"\b(?:Agreed to|Not agreed to|Failed|Passed|Rejected)\b")
+# outcomes that are not the bill's own: an amendment offered to it, a motion to recommit, the previous question
+NOT_THE_BILL = re.compile(r"^On agreeing to the .*amendment|\brecommit|\bprevious question|^Rules Committee Resolution",
+                          re.I)
+
+
 def house_floor_actions(actions: list[dict], monday: dt.date) -> list[dict]:
-    """Congress.gov actions from the House floor dated on or after monday, less the Rules Committee
-    reporting a rule for the bill (not floor consideration)."""
+    """Congress.gov actions from the House floor dated on or after monday that record a vote's outcome on the bill
+    (OUTCOME, less NOT_THE_BILL)."""
     out = []
     for a in actions or []:
         if (a.get("sourceSystem") or {}).get("code") != 2:          # 2: the House floor
@@ -126,7 +138,8 @@ def house_floor_actions(actions: list[dict], monday: dt.date) -> list[dict]:
             d = dt.date.fromisoformat(str(a.get("actionDate"))[:10])
         except ValueError:
             continue
-        if d < monday or str(a.get("text") or "").startswith("Rules Committee Resolution"):
+        text = " ".join(str(a.get("text") or "").split())
+        if d < monday or not OUTCOME.search(text) or NOT_THE_BILL.search(text):
             continue
         out.append(a)
     return out
