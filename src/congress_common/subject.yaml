@@ -37,7 +37,8 @@ needs_support:
   - '\bblock\w*'
   - '\bkill\w*'
   - '\bcancel\w*'
-  - '\bt(?:ake|akes|ook|aken|aking) effect\b'
+  - '\btakes? effect\b'
+  - '\btook effect\b'
   - '\beffective\b'
 
 # "would require" in the top item may not become "requires" in the subject (the J&A subject prompt's rule: keep
@@ -65,6 +66,8 @@ prompt: |-
   - Say what happened the way the TOP ITEM says it: introduced, reported by a committee, passed one chamber, held a hearing, published a proposed rule. A bill is not law unless the TOP ITEM says it became law; do not write "law", "enacts", "signed", "passes" or "approves" unless the TOP ITEM says that.
   - Any number or dollar figure must be copied from the TOP ITEM. You may shorten a dollar figure ("$63,550,000,000" may become "$63.55B"), but never add, total or convert figures. Do not write a number the TOP ITEM does not state.
   - Call a bill by its short name when it has one ("AWARE Act"), or by what it does; use its number only when neither fits.
+  - Keep a name whole as the TOP ITEM writes it, or leave it out: "HALEU Energy Fuel" is a company, not "HALEU".
+  - Say exactly what changed: a rule that cuts a committee's staff does not "cut the committee"; a rule that took effect did not "take effect" now.
   - Use names, bill numbers and abbreviations only as the TOP ITEM writes them; "AI" may stand for "artificial intelligence". Leave out the sponsor's party and state.
   - Do not repeat the email's name; it is already in front.
   - Plain words, sentence case, no ending period.

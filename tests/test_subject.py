@@ -254,4 +254,7 @@ def test_abbreviation_of_a_word_in_the_top_item():
 
 def test_takes_effect_needs_the_top_item():
     assert ok("NRC fee rule takes effect", NRC)
+    took = "The Office of Personnel Management issued a rule. Confirms the rule took effect October 13, 2026."
+    assert S.check("OPM rule takes effect", took) == ["says 'takes effect', which the top item does not"]
+    assert ok("OPM confirms rule took effect", took)
     assert S.check("NHTSA survey takes effect", NHTSA) == ["says 'takes effect', which the top item does not"]
