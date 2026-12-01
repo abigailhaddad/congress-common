@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 
 from .markdown import truncate
+from .money import rounded_from
 
 MIN_QUOTE = 25
 MAX_WORDS = 25
@@ -103,8 +104,8 @@ UNNAMED = re.compile(r"(?:^|(?<=\s))(?:[Tt]he |with |by |and |for |to |from |und
 
 
 def check_summary(sentence: str, source: str, title: str, kind: str = "bill") -> tuple[bool, str]:
-    """The one-line description passes if it is at most 25 words, every number and every capitalized name or
-    acronym in it appears in the source, and it does not just repeat the title. Returns (ok, reason)."""
+    """The one-line description passes if it is at most 25 words, every number (or a dollar amount from the source
+    rounded by the newsletter rule: money.py) and every capitalized name or acronym in it appears in the source, and it does not just repeat the title. Returns (ok, reason)."""
     s = " ".join((sentence or "").split())
     if not s:
         return False, "empty"
@@ -122,7 +123,10 @@ def check_summary(sentence: str, source: str, title: str, kind: str = "bill") ->
     for law, cites in NAMED_LAWS.items():
         if law in named and any(c in src for c in cites):
             named = named.replace(law, " ")
-    for n in re.findall(r"\d[\d,]*(?:\.\d+)?", s):
+    checked = s   # a dollar figure rounded by the newsletter rule (money.py) from one in the source counts as the source's
+    for w in rounded_from(s, norm(source)):
+        checked = checked.replace(w, " ")
+    for n in re.findall(r"\d[\d,]*(?:\.\d+)?", checked):
         if n.replace(",", "").rstrip(".") not in nums:
             return False, f"the number {n} is not in the text; use only numbers from the text"
     words = re.findall(r"[A-Za-z][\w'.\-]*", named)
