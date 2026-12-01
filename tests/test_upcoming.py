@@ -308,3 +308,32 @@ def test_stored_text_that_lacks_the_floor_title_is_the_old_bill():
     franchise = (fx / "BILLS-119hr5267rh-head.txt").read_text(encoding="utf-8")
     assert not upcoming.text_lacks_floor_title("American Franchise Act", franchise)
     assert not upcoming.text_lacks_floor_title("Anything", "")
+
+
+# ---------------------------------------------------------------- a floor bill's title: the schedule's over a stale display title
+
+def test_floor_line_title_prefers_the_schedules_title_when_it_differs():
+    # H.R. 5334: Congress.gov's display title stayed "SEED Act" (Aug 7 - Sep 19, 2026) after its text changed
+    assert upcoming.floor_line_title("SEED Act", "Lindsey O. Graham Sanctioning Russia and Iran Act of 2026") == \
+        "Lindsey O. Graham Sanctioning Russia and Iran Act of 2026"
+
+
+def test_floor_line_title_keeps_the_display_title_when_they_match():
+    # same title_key: curly vs straight quote, a trailing year, ", as amended" stripped by congress.floor_title
+    assert upcoming.floor_line_title("Tyler's Law", "Tyler’s Law") == "Tyler's Law"
+    assert upcoming.floor_line_title("SHARE Act of 2026", "SHARE Act") == "SHARE Act of 2026"
+
+
+def test_floor_line_title_does_not_swap_in_an_official_floor_title():
+    # H.R. 1669 is scheduled by its official title (Nov 30, 2026), which is also its display title; the short
+    # display title here is made up, to show that an official floor title never replaces one
+    long_ = "To amend the Public Health Service Act to reauthorize the Stop, Observe, Ask, and Respond to Health and Wellness Training Program"
+    assert upcoming.floor_line_title("SOAR to Health and Wellness Reauthorization Act", long_) == \
+        "SOAR to Health and Wellness Reauthorization Act"
+    assert upcoming.floor_line_title(long_, long_) == long_
+
+
+def test_floor_line_title_with_one_side_missing():
+    assert upcoming.floor_line_title("", "Stop Insider Trading Act") == "Stop Insider Trading Act"
+    assert upcoming.floor_line_title("Stop Insider Trading Act", "") == "Stop Insider Trading Act"
+    assert upcoming.floor_line_title(None, None) == ""

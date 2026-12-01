@@ -13,7 +13,7 @@ import re
 from zoneinfo import ZoneInfo
 
 from . import congress, committees
-from .checks import adds_to, short_title
+from .checks import OFFICIAL_TITLE, adds_to, short_title
 from .markdown import esc, link, truncate
 from .text import TEXT
 
@@ -363,6 +363,25 @@ def title_for_text(display: str, rows: list[dict], package_id: str | None) -> st
     if not renamed_on_floor(display, [r["title"] for r in mine]):
         return display
     return _short_first(mine)
+
+
+def floor_line_title(display: str, floor_title: str) -> str:
+    """The title a floor bill's Coming up line shows when it was not renamed on the floor: the floor schedule's own
+    title when it differs from Congress.gov's display title (title_key), else the display title. Congress.gov's
+    display title can lag the bill: H.R. 5334's stayed "SEED Act" from the Senate's Aug 7 vote to Sep 19, though its
+    text had changed. The schedule is the House's word for what it takes up that week. An official-style floor
+    title ("To amend the Public Health Service Act ...", checks.OFFICIAL_TITLE) does not replace a display title: it
+    is the long title, not a newer name. On the Nov 30, 2026 schedule (23 bills) every floor title matched its
+    display title by title_key (GovInfo BILLSTATUS, Dec 1, 2026), so this changes no line there."""
+    display = " ".join(str(display or "").split())
+    floor_title = " ".join(str(floor_title or "").split())
+    if not floor_title:
+        return display
+    if not display:
+        return floor_title
+    if title_key(floor_title) == title_key(display) or OFFICIAL_TITLE.match(floor_title):
+        return display
+    return floor_title
 
 
 def coming_up_block(x: dict, summary: str, in_scope=None) -> list[str]:
