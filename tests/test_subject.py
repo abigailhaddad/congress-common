@@ -1,0 +1,226 @@
+"""The subject line (subject.py): one test per rule, on top items from the Nov 16 and Nov 23, 2026 dry runs."""
+import re
+
+import pytest
+
+from congress_common import subject as S
+from congress_common.markdown import esc, link
+
+# Top items as the emails showed them (congress-ai-weekly and tracker-weekly dry runs, weeks of Nov 16 and Nov 23)
+AWARE = ("H.R. 9381, AWARE Act from Rep. Tim Walberg (R-MI), was reported by House Education and Workforce "
+         "(H. Rept. 119-887) on Nov 18. Directs the Bureau of Labor Statistics to collect and report statistics on "
+         "artificial intelligence use in the workplace and its labor effects.")
+BAAJA = ("H.R. 2347, Bipartisan American Affordability and Jobs Act of 2026 from Rep. Lloyd Smucker (R-PA), passed "
+         "the Senate with changes, 62–33 on Nov 19. Revises NEPA reviews, categorical exclusion sharing, judicial "
+         "review, FAST-41 claim limits, Clean Water Act permitting and transmission permitting.")
+FIRES = ("New this week: H.R. 11154, Fight Fires and Fight Cancer Act from Rep. Josh Gottheimer (D-NJ), introduced "
+         "Nov 24. Bars involuntary separation through reductions in force of federal civil service employees in "
+         "positions that support firefighters.")
+BRIDGE = ("Rep. Vince Fong (R-CA) introduced H.R. 11055, the BRIDGE AI Act, on November 18. It would require the "
+          "written agreement for each staff detail between the agency and a private company to require Privacy Act "
+          "of 1974 compliance.")
+MONEY = "S. 12 would authorize $1,229,179,038 for the program over five years."
+
+
+def ok(text, top):
+    return S.check(text, top) == []
+
+
+# ---------------------------------------------------------------- what passes
+
+@pytest.mark.parametrize("text,top", [
+    ("House panel advances AWARE Act on AI workplace data", AWARE),          # Abigail's example; AI = artificial intelligence
+    ("Senate passes H.R. 2347 with changes, 62–33", BAAJA),
+    ("Senate passes permitting bill revising NEPA and FAST-41", BAAJA),
+    ("New bill bars firing federal staff who support firefighters", FIRES),
+    ("BRIDGE AI Act would require Privacy Act compliance", BRIDGE),
+    ("S. 12 would authorize $1.2B over five years", MONEY),                  # a figure shortened, a number word
+    ("S. 12 would authorize $1.23 billion", MONEY),
+])
+def test_passes(text, top):
+    assert S.check(text, top) == []
+
+
+# ---------------------------------------------------------------- one rule each
+
+def test_length():
+    long = "House panel advances AWARE Act on AI workplace data and labor effects statistics"
+    assert len(long) > S.MAX_CHARS
+    assert any(p.startswith("longer than 60 characters") for p in S.check(long, AWARE))
+
+
+def test_number_not_in_top_item():
+    assert "number '9382' not in the top item" in S.check("House panel reports H.R. 9382", AWARE)
+    assert "number '63' not in the top item" in S.check("Senate passes H.R. 2347, 63–33", BAAJA)
+
+
+def test_number_word_not_in_top_item():
+    assert "number 'six' not in the top item" in S.check("S. 12 would authorize funds for six years", MONEY)
+
+
+def test_dollar_figure_not_in_top_item_and_no_totals():
+    assert any("dollar figure '$1.3B'" in p for p in S.check("S. 12 would authorize $1.3B", MONEY))
+    assert any("dollar figure '$2B'" in p for p in S.check("Bill would add $2B", AWARE))
+
+
+def test_names_must_be_in_top_item():
+    p = S.check("House panel advances AWARE Act for OPM", AWARE)
+    assert p == ["names not in the top item: ['OPM']"]
+    assert ok("Walberg's AWARE Act reported by House panel", AWARE)
+    assert "names not in the top item: ['Collins']" in S.check("Bill from Collins bars firing firefighter staff", FIRES)
+
+
+def test_first_word_acronym_is_checked():
+    assert "names not in the top item: ['NRC']" in S.check("NRC bill bars firing staff", FIRES)
+
+
+def test_acronym_spelled_out_in_top_item_passes():
+    assert ok("New AI workplace data bill reported", AWARE)                 # artificial intelligence
+
+
+def test_done_words_need_the_top_item():
+    assert "says 'law', which the top item does not" in S.check("AWARE Act on AI workplace data becomes law", AWARE)
+    assert "says 'passes', which the top item does not" in S.check("House passes AWARE Act", AWARE)
+    assert "says 'approves', which the top item does not" in S.check("House panel approves AWARE Act", AWARE)
+    assert "says 'will', which the top item does not" in S.check("BLS will report AI use at work", AWARE)
+    assert "says 'signed', which the top item does not" in S.check("H.R. 2347 signed", BAAJA)
+
+
+def test_would_stays_would():
+    assert S.check("BRIDGE AI Act requires Privacy Act compliance", BRIDGE) == [
+        "says 'requires' where the top item says 'would require'"]
+    assert ok("BRIDGE AI Act would require Privacy Act compliance", BRIDGE)
+    assert S.check("S. 12 authorizes $1.2B", MONEY) == ["says 'authorizes' where the top item says 'would authorize'"]
+
+
+def test_plans_to_stays():
+    top = "The agency plans to extend the Sandia contract by 5 years."
+    assert S.check("Agency extends Sandia contract by 5 years", top) == [
+        "says 'extends' where the top item says 'plans to extend'"]
+    assert ok("Agency plans to extend Sandia contract 5 years", top)
+
+
+@pytest.mark.parametrize("text", ["AWARE Act reported Nov 18", "AWARE Act reported November 18, 2026",
+                                  "AWARE Act reported Dec. 2"])
+def test_no_date(text):
+    assert any(p.startswith("has a date") for p in S.check(text, AWARE + " Dec. 2 November 18, 2026"))
+
+
+@pytest.mark.parametrize("text", ["AWARE Act reported this week", "Week of AI news: AWARE Act",
+                                  "AWARE Act reported Tuesday", "Landmark AWARE Act reported",
+                                  "Is the AWARE Act next?", "AWARE Act reported!"])
+def test_banned_wording(text):
+    assert any(p.startswith("banned wording") for p in S.check(text, AWARE))
+
+
+def test_emoji():
+    assert "has an emoji" in S.check("AWARE Act reported \U0001F680", AWARE)
+
+
+# ---------------------------------------------------------------- choose, fallback, compose, write
+
+def test_choose_takes_first_that_passes_and_records_the_rest():
+    chosen, down = S.choose(["House passes AWARE Act", "House panel advances AWARE Act on AI workplace data.",
+                             "AWARE Act advances"], AWARE)
+    assert chosen == "House panel advances AWARE Act on AI workplace data"      # ending period dropped
+    assert down == [{"value": "House passes AWARE Act", "reason": "says 'passes', which the top item does not"}]
+
+
+def test_choose_none():
+    assert S.choose(["House passes AWARE Act", ""], AWARE) == (
+        None, [{"value": "House passes AWARE Act", "reason": "says 'passes', which the top item does not"}])
+
+
+def test_fallback_is_the_top_item_cut_at_a_word_without_dates():
+    f = S.fallback(BAAJA)
+    assert f == "H.R. 2347, Bipartisan American Affordability and Jobs Act…"
+    assert len(f) <= S.MAX_CHARS
+    assert S.fallback("S. 1 passed the Senate, 62-33 on Nov 19.", 80) == "S. 1 passed the Senate, 62-33"
+    g = S.fallback(FIRES, 200)
+    assert "Nov" not in g and g.startswith("New this week: H.R. 11154, Fight Fires and Fight Cancer Act from Rep. "
+                                           "Josh Gottheimer (D-NJ), introduced. Bars")
+    for top in (AWARE, BAAJA, FIRES, BRIDGE):
+        assert not S.DATE.search(S.fallback(top, 400)), top
+
+
+def test_shorten_drops_dangling_words():
+    assert S.shorten("Senate passes the bill on the floor of the Senate", 30) == "Senate passes the bill…"
+
+
+def test_compose():
+    assert S.compose("AI news in Congress", "House panel advances AWARE Act") == (
+        "AI news in Congress: House panel advances AWARE Act")
+    assert S.compose("AI news in Congress", None) == "AI news in Congress"
+
+
+def test_no_subject_has_a_date_or_week():
+    for s in (S.compose("Jones Act", None), S.compose("Jones Act", S.fallback(BAAJA))):
+        assert not re.search(r"week of|\b(?:Nov|Dec)\w* \d", s)
+
+
+def test_write_uses_a_checked_option():
+    calls = []
+
+    def fake(name, top, max_chars):
+        calls.append((name, top, max_chars))
+        return ["House passes AWARE Act", "House panel advances AWARE Act on AI workplace data"], 0.0012
+
+    subj, rec = S.write("AI news in Congress", AWARE, ask_fn=fake)
+    assert subj == "AI news in Congress: House panel advances AWARE Act on AI workplace data"
+    assert rec["how"] == "model option, checked" and rec["usd"] == 0.0012 and len(rec["turned_down"]) == 1
+    assert calls == [("AI news in Congress", AWARE, 60)]
+
+
+def test_write_falls_back_when_nothing_passes_or_the_call_fails():
+    subj, rec = S.write("Permitting reform in Congress", BAAJA, ask_fn=lambda n, t, m: (["Senate enacts H.R. 2347"], 0))
+    assert subj == "Permitting reform in Congress: " + S.fallback(BAAJA) and rec["how"].startswith("fallback")
+
+    def boom(name, top, max_chars):
+        raise RuntimeError("overloaded")
+    subj, rec = S.write("Permitting reform in Congress", BAAJA, ask_fn=boom)
+    assert subj.endswith(S.fallback(BAAJA)) and rec["error"] == "RuntimeError: overloaded"
+    subj, rec = S.write("Permitting reform in Congress", BAAJA, use_model=False)
+    assert subj.endswith(S.fallback(BAAJA)) and rec["error"] == "no model call"
+
+
+def test_write_no_top_item_is_the_name_alone():
+    def never(*a):
+        raise AssertionError("no call without a top item")
+    assert S.write("AI news in Congress", None, ask_fn=never)[0] == "AI news in Congress"
+    assert S.write("AI news in Congress", "  ", ask_fn=never)[0] == "AI news in Congress"
+
+
+def test_plain_reads_markdown_as_the_reader_sees_it():
+    md = (link("H.R. 9381", "https://www.congress.gov/bill/119th-congress/house-bill/9381") + ", "
+          + esc("AWARE Act from Rep. Tim Walberg (R-MI) & *others* [sic]"))
+    assert S.plain(md) == "H.R. 9381, AWARE Act from Rep. Tim Walberg (R-MI) & *others* [sic]"
+    assert S.plain("*found outside* the **usual** search") == "found outside the usual search"
+
+
+def test_prompt_is_filled_in():
+    p = S.prompt("AI news in Congress")
+    assert '"AI news in Congress: "' in p and "At most 60 characters" in p and "<<" not in p
+    assert p.rstrip().endswith("TOP ITEM")
+
+
+def test_ask_parses_the_tool_call_and_strips_a_repeated_prefix():
+    class Block:
+        type, input = "tool_use", {"options": ["AI news in Congress: AWARE Act reported", "AWARE Act reported"]}
+
+    class Usage:
+        input_tokens, output_tokens = 1000, 100
+
+    class Resp:
+        content, usage = [Block()], Usage()
+
+    class Client:
+        class messages:
+            @staticmethod
+            def create(**kw):
+                assert kw["model"] == S.CONFIG["model"] and kw["tool_choice"] == {"type": "tool", "name": S.TOOL}
+                assert kw["messages"][0]["content"].endswith("TOP ITEM\n" + S.norm(AWARE))
+                return Resp()
+
+    opts, usd = S.ask("AI news in Congress", AWARE, client=Client())
+    assert opts == ["AWARE Act reported", "AWARE Act reported"]
+    assert usd == pytest.approx((1000 * 0.5 + 100 * 2.5) / 1e6)

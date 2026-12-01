@@ -17,6 +17,12 @@ Each pins it by commit.
   not posted yet), every section of a day with its text and members, boilerplate sections, who is speaking at a point
   in a section, and keyword patterns that match across the Record's line breaks. Used by tracker-weekly;
   congress-ai-weekly still has its own copy in `sources.py`.
+- `subject.py` (model, prompt, lengths and word lists in `subject.yaml`): the email subject, with no date: the topic's
+  readable name and a short version of the edition's top item. One cheap model call sees the top item's text only and
+  writes three options; the first that fits and passes the checks is used (its numbers, dollar figures and names are
+  in the top item; "would" and "plans to" are kept; no "law", "passes" or "signed" the top item does not say; no
+  date), otherwise the top item's own text cut at a word. No top item: the name alone. Also used by
+  [federal-register](https://github.com/abigailhaddad/federal-register).
 - `markdown.py`, `congress.py`, `http.py`: Markdown escaping, Congress.gov and House floor fetchers.
 - `text.yaml` (read by `text.py`): every word this package writes into the emails: the action lines and Coming up.
   Edit the words there; `tests/test_text.py` fails if one is also typed into the code. The footer line is

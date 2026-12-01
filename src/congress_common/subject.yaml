@@ -1,0 +1,70 @@
+# The email subject line (subject.py), shared by the Congress emails (congress-ai-weekly, tracker-weekly) and the
+# Federal Register emails (federal-register). Edit it here.
+#
+# 2026-12-01: no dates in any subject (Abigail: no "week of November 23–29, 2026" "or anything else"). A subject is
+# the topic's readable name and a short version of the edition's top item, checked like a headline, the way
+# federal-ja-documents writes its digest subject (its prompts.yaml `subject:` stage). One cheap call (the model
+# below) gets the top item's text only, as the email shows it, and writes three options, longest to shortest. The
+# code takes the first that fits max_chars and passes subject.check (numbers, dollar figures and names in the top
+# item; "would" and "plans to" kept; no date); if none does, or the call fails, it uses the top item's own text cut
+# at a word. An edition with no top item gets the readable name alone.
+
+# "{name}: {top}": the readable name (each topic's `name`), then the written part. no_top: an edition with no top item.
+template: "{name}: {top}"
+no_top: "{name}"
+
+# The written part (after "<name>: ") is at most this many characters. Most phones show 60-70 characters of a
+# subject; the readable names run 19 to 73 characters, so the name and the written part together may run longer.
+max_chars: 60
+
+model: claude-haiku-5-5
+max_tokens: 400
+# USD per million tokens (input, output), Anthropic list price, Nov 2026 (federal-ja-documents analysis/llm.py)
+price_per_mtok: [0.50, 2.50]
+
+# Words the subject may use only if the top item uses them too (a regex each, case ignored): a bill introduced or
+# passed by one chamber is not law, a plan is not done.
+needs_support:
+  - '\bpass(?:es|ed|ing)?\b'
+  - '\bsign(?:s|ed|ing)?\b'
+  - '\blaws?\b'
+  - '\benact\w*'
+  - '\bapprov\w*'
+  - '\badopt\w*'
+  - '\bfinal\w*'
+  - '\bwill\b'
+  - '\bveto\w*'
+  - '\bblock\w*'
+  - '\bkill\w*'
+  - '\bcancel\w*'
+
+# "would require" in the top item may not become "requires" in the subject (the J&A subject prompt's rule: keep
+# "plans to" and "would"). Each is followed by the verb it governs.
+keep_modal: '\b(would|could|may|might|plans? to|proposes? to|intends? to|seeks? to)\s+(?:not\s+)?([a-z]+)'
+
+# Names the subject may use without the top item spelling them out (names after the first word are checked).
+allowed_names: ["U.S", "US", "United", "States"]
+
+# No date of any kind (the email's own date shows when it was sent), no hype, no question or exclamation.
+banned: '\b(?:week of|this week|last week|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|shocking|massive|landmark|sweeping|historic|stunning|whoa|woah|groundbreaking|game[- ]chang\w*|crucial|pivotal|explosive|bombshell|you should|worth (?:watching|reading)|keep an eye)\b|[?!]'
+
+prompt: |-
+  You write the email subject line for "<<NAME>>", a weekly email that follows one issue in the U.S. Congress or the Federal Register. The code puts "<<PREFIX>>" in front of what you write, so write ONLY the rest.
+
+  Rules:
+  - At most <<MAX>> characters, counting spaces. Shorter is fine.
+  - No date, no day of the week, no "this week". No emoji. No hype words ("shocking", "massive", "landmark", "sweeping", "historic"). No question marks or exclamation marks.
+  - Use only facts in the TOP ITEM below. Do not add anything from outside knowledge, and do not say what may happen next.
+  - Keep its strength of language: "would" stays "would", "plans to" stays "plans to", "proposes" stays "proposes", "may" is not "will". If the TOP ITEM says a bill "would require" something, write "would require", not "requires".
+  - Say what happened the way the TOP ITEM says it: introduced, reported by a committee, passed one chamber, held a hearing, published a proposed rule. A bill is not law unless the TOP ITEM says it became law; do not write "law", "enacts", "signed", "passes" or "approves" unless the TOP ITEM says that.
+  - Any number or dollar figure must be copied from the TOP ITEM. You may shorten a dollar figure ("$63,550,000,000" may become "$63.55B"), but never add, total or convert figures. Do not write a number the TOP ITEM does not state.
+  - Call a bill by its short name when it has one ("AWARE Act"), or by what it does; use its number only when neither fits.
+  - Use names, bill numbers and abbreviations only as the TOP ITEM writes them; "AI" may stand for "artificial intelligence". Leave out the sponsor's party and state.
+  - Do not repeat the email's name; it is already in front.
+  - Plain words, sentence case, no ending period.
+
+  Format: who did what, then what the item does. Example shapes: 'House panel advances AWARE Act on AI workplace data'; 'Senate bill would require reports on agency AI use'.
+
+  Give THREE options, from longest to shortest, each a complete subject in this format. The first may be up to <<MAX>> characters; make the last clearly short (about 40 characters). Every option must keep the most important fact. The code uses the first option that fits and passes its checks.
+
+  TOP ITEM

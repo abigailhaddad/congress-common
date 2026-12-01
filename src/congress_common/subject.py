@@ -1,0 +1,338 @@
+"""The email subject line: the topic's readable name and a short version of the edition's top item, checked like a
+headline (2026-12-01; no dates in any subject). Model, prompt, lengths and word lists: subject.yaml.
+
+    subject, record = write("AI news in Congress", top_item_text)
+
+- ask: one cheap call that sees the top item's text only, as the email shows it, and returns up to three
+  options, longest first, without the "<name>: " prefix;
+- check: the problems with one option (empty list = fine): longer than max_chars; a number, number word or dollar
+  figure the top item does not state (a dollar figure may be shortened: "$1.2B" for "$1,229,179,038"); a name or
+  acronym after the first word that is not in the top item (an acronym passes when checks.EXPANSIONS spells it out
+  there: "AI" for "artificial intelligence"); "passes", "law", "signed", "approves", "will" and the other
+  needs_support words when the top item does not use them; "would require" (or "plans to", "proposes to", ...)
+  turned into "requires"; a month and day, a weekday, "week of", hype, "?" or "!"; an emoji;
+- choose: the first option with no problems, and the ones turned down with why;
+- fallback: when no option passes or the call fails, the top item's own text, dates taken out, cut at a word;
+- compose: "<name>: <written>", or the name alone when the edition has no top item.
+
+Ported from federal-ja-documents (src/federal_ja/digest: model.subject_options, verify.choose_subject,
+verify.check_text, verify.names_in, render._shorten).
+"""
+from __future__ import annotations
+
+import html
+import re
+from importlib.resources import files
+
+import yaml
+
+from .checks import EXPANSIONS
+
+CONFIG: dict = yaml.safe_load(files(__package__).joinpath("subject.yaml").read_text(encoding="utf-8"))
+MAX_CHARS: int = int(CONFIG["max_chars"])
+NEEDS_SUPPORT = [re.compile(p, re.I) for p in CONFIG["needs_support"]]
+KEEP_MODAL = re.compile(CONFIG["keep_modal"], re.I)
+BANNED = re.compile(CONFIG["banned"], re.I)
+ALLOWED_NAMES = frozenset(CONFIG["allowed_names"])
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["options"],
+          "properties": {"options": {"type": "array", "items": {"type": "string"}}}}
+TOOL = "record_subject"
+
+_MONTH = (r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|"
+          r"Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)")
+# "Nov 18", "November 18, 2026", "Dec. 2": a date (a month alone, "the November report", is not)
+DATE = re.compile(rf"\b{_MONTH}\.? \d{{1,2}}(?:st|nd|rd|th)?(?:, \d{{4}})?\b")
+# the same with what introduces it in the top item's text, for the fallback: " on Nov 18", ", Nov 18"
+_DATE_PHRASE = re.compile(rf"(?:,?\s+on)?,?\s+{DATE.pattern}")
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿️]")
+
+# --------------------------------------------------------------- numbers (federal-ja-documents verify.py)
+
+_MULT = {"thousand": 1e3, "k": 1e3, "million": 1e6, "m": 1e6, "mm": 1e6, "mil": 1e6,
+         "billion": 1e9, "b": 1e9, "bn": 1e9, "trillion": 1e12, "t": 1e12}
+# "$28.95 billion", "$29B", "$1,234,567", "20 billion", "$750M"
+_AMOUNT = re.compile(
+    r"\$\s?(?P<n1>\d[\d,]*(?:\.\d+)?)(?:\s*(?P<m1>thousand|million|billion|trillion|mil|bn|mm|k|m|b|t)\b)?"
+    r"|\b(?P<n2>\d[\d,]*(?:\.\d+)?)\s*(?P<m2>thousand|million|billion|trillion)\b", re.I)
+_ANY_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_ONES = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+         "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+_ONES_TH = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+            "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth",
+            "eighteenth", "nineteenth"]
+_TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+_TENS_TH = ["twentieth", "thirtieth", "fortieth", "fiftieth", "sixtieth", "seventieth", "eightieth", "ninetieth"]
+_WORD_VALUE = {**{w: i + 1 for i, w in enumerate(_ONES)}, **{w: i + 1 for i, w in enumerate(_ONES_TH)},
+               **{w: 20 + 10 * i for i, w in enumerate(_TENS)}, **{w: 20 + 10 * i for i, w in enumerate(_TENS_TH)},
+               "dozen": 12}
+_UNITS = "|".join(sorted(_ONES[:9] + _ONES_TH[:9], key=len, reverse=True))
+_NUMBER_WORD = re.compile(rf"\b(?:(?P<tens>{'|'.join(_TENS)})-(?P<unit>{_UNITS})|"
+                          rf"(?P<word>{'|'.join(sorted(_WORD_VALUE, key=len, reverse=True))}))\b", re.I)
+
+
+def norm(s: str) -> str:
+    """Curly quotes straight, every dash a hyphen, whitespace single."""
+    s = (s or "").replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+    s = s.replace("—", "-").replace("–", "-").replace("‑", "-")
+    return " ".join(s.split())
+
+
+def plain(md: str) -> str:
+    """The text a reader sees in a Markdown line: '[H.R. 9381](https://...)' -> 'H.R. 9381', escapes and emphasis
+    marks dropped."""
+    s = re.sub(r"!?\[((?:\\.|[^\]])*)\]\([^)]*\)", r"\1", md or "")
+    s = re.sub(r"(?<!\\)[*_]", "", s)                   # emphasis (markdown.esc escapes a literal * or _)
+    s = re.sub(r"\\(.)", r"\1", s)
+    return " ".join(html.unescape(s).split())
+
+
+def amounts(text: str) -> list[tuple[float, float, tuple[int, int]]]:
+    """(value, unit of the last digit written, span) for each dollar figure: '$28.95 billion' -> (28.95e9, 0.01e9)."""
+    out = []
+    for m in _AMOUNT.finditer(text or ""):
+        num = m.group("n1") or m.group("n2")
+        mult_s = (m.group("m1") or m.group("m2") or "").lower()
+        try:
+            v = float(num.replace(",", ""))
+        except ValueError:
+            continue
+        decimals = len(num.split(".")[1]) if "." in num else 0
+        mult = _MULT.get(mult_s, 1.0)
+        unit = 10 ** (-decimals) * mult if mult_s else max(10 ** (-decimals), 1.0)
+        out.append((v * mult, unit, m.span()))
+    return out
+
+
+def amount_supported(value: float, unit: float, sources: list[float]) -> bool:
+    """A written figure matches a source amount when it is that amount rounded or truncated at the precision
+    written ('$1.2B' and '$1.23B' for $1,229,179,038). Never a sum or a conversion."""
+    return any(value - unit / 2 - 1e-6 <= s < value + unit for s in sources)
+
+
+def _canon(tok: str) -> str:
+    """'1,000' -> '1000', '05' -> '5'."""
+    tok = tok.rstrip(".,").replace(",", "")
+    whole, dot, frac = tok.partition(".")
+    return (whole.lstrip("0") or "0") + (dot + frac if frac else "")
+
+
+def _word_value(m: re.Match) -> int:
+    if m.group("word"):
+        return _WORD_VALUE[m.group("word").lower()]
+    return _WORD_VALUE[m.group("tens").lower()] + _WORD_VALUE[m.group("unit").lower()]
+
+
+def _numbers(text: str) -> set[str]:
+    return ({_canon(n) for n in _ANY_NUMBER.findall(text)}
+            | {str(_word_value(m)) for m in _NUMBER_WORD.finditer(text)})
+
+
+def number_problems(text: str, top: str) -> list[str]:
+    """Dollar figures, numbers and number words in ``text`` that ``top`` does not state."""
+    problems = []
+    found = amounts(text)
+    sources = [v for v, _, _ in amounts(top)]
+    for v, unit, (a, b) in found:
+        if not amount_supported(v, unit, sources):
+            problems.append(f"dollar figure {text[a:b]!r} not in the top item")
+    spans = [s for *_, s in found]
+    have = _numbers(top)
+    for m in _ANY_NUMBER.finditer(text):
+        if any(a <= m.start() < b for a, b in spans):
+            continue
+        if _canon(m.group()) not in have:
+            problems.append(f"number {m.group().rstrip('.,')!r} not in the top item")
+    for m in _NUMBER_WORD.finditer(text):
+        if str(_word_value(m)) not in have:
+            problems.append(f"number {m.group()!r} not in the top item")
+    return problems
+
+
+# --------------------------------------------------------------- names
+
+def names_in(text: str) -> list[str]:
+    """The names a subject asserts: capitalized words, acronyms and words with digits after the first word, and the
+    first word too when it is an acronym or has a digit ('NRC', 'H.R.')."""
+    words = re.findall(r"[A-Za-z0-9][\w.&'-]*", text)
+    out = []
+    for i, w in enumerate(words):
+        w = w.rstrip(".'-").removesuffix("'s")
+        if len(w) < 2 or re.fullmatch(r"[\d.,]+", w) or not (w[:1].isupper() or any(c.isdigit() for c in w)):
+            continue
+        if i == 0 and not (any(c.isdigit() for c in w) or sum(c.isupper() for c in w) >= 2):
+            continue                                    # sentence case: the first word is capitalized anyway
+        out.append(w)
+    return out
+
+
+def _word_in(word: str, hay: str) -> bool:
+    return bool(re.search(rf"(?<![\w]){re.escape(word.casefold())}(?![\w])", hay))
+
+
+def name_in_top(name: str, hay: str) -> bool:
+    """``hay``: the top item's text, norm()ed and casefolded. 'FAST-41' passes when 'FAST-41' is there; 'AI' when
+    'artificial intelligence' is (checks.EXPANSIONS)."""
+    if name in ALLOWED_NAMES or _word_in(name, hay):
+        return True
+    if any(e in hay for e in EXPANSIONS.get(name.casefold(), ())):
+        return True
+    parts = [p for p in re.split(r"[-/]", name) if p]
+    return len(parts) > 1 and all(name_in_top(p, hay) for p in parts)
+
+
+# --------------------------------------------------------------- the checks
+
+def _finite_forms(verb: str) -> list[str]:
+    """'require' -> requires, required; 'bar' -> bars, barred; 'study' -> studies, studied."""
+    v = verb.lower()
+    forms = {v + "s", v + "es", v + "d", v + "ed", v + v[-1:] + "ed"}
+    if v.endswith("y"):
+        forms |= {v[:-1] + "ies", v[:-1] + "ied"}
+    return sorted(forms)
+
+
+def check(text: str, top: str, max_chars: int = MAX_CHARS) -> list[str]:
+    """Problems with one written subject (without the "<name>: " prefix) for the top item ``top`` (plain text, as
+    the email shows it). Empty list = fine."""
+    t, src = norm(text), norm(top)
+    hay = src.casefold()
+    problems = []
+    if not t:
+        return ["empty"]
+    if len(t) > max_chars:
+        problems.append(f"longer than {max_chars} characters ({len(t)})")
+    problems += number_problems(t, src)
+    no_amounts = t
+    for _, _, (a, b) in reversed(amounts(t)):          # dollar figures were checked as numbers above
+        no_amounts = no_amounts[:a] + " " + no_amounts[b:]
+    missing = [w for w in names_in(no_amounts) if not name_in_top(w, hay)]
+    if missing:
+        problems.append(f"names not in the top item: {missing}")
+    for p in NEEDS_SUPPORT:
+        m = p.search(t)
+        if m and not p.search(src):
+            problems.append(f"says {m.group(0)!r}, which the top item does not")
+    for m in KEEP_MODAL.finditer(src):
+        modal, verb = m.group(1).lower(), m.group(2).lower()
+        if re.search(rf"\b{re.escape(modal)}\s+(?:not\s+)?{re.escape(verb)}\b", t, re.I):
+            continue
+        hit = next((f for f in _finite_forms(verb) if re.search(rf"\b{f}\b", t, re.I)), None)
+        if hit:
+            problems.append(f"says {hit!r} where the top item says {m.group(0)!r}")
+    d = DATE.search(t)
+    if d:
+        problems.append(f"has a date: {d.group(0)!r}")
+    b = BANNED.search(t)
+    if b:
+        problems.append(f"banned wording: {b.group(0)!r}")
+    if _EMOJI.search(t):
+        problems.append("has an emoji")
+    return problems
+
+
+def choose(options, top: str, max_chars: int = MAX_CHARS) -> tuple[str | None, list[dict]]:
+    """(the first option that passes check, or None; the options turned down, with reasons). The model is asked for
+    its options longest first."""
+    turned_down = []
+    for o in options or []:
+        o = norm(str(o or "")).rstrip(".")
+        if not o:
+            continue
+        problems = check(o, top, max_chars)
+        if not problems:
+            return o, turned_down
+        turned_down.append({"value": o, "reason": "; ".join(problems)})
+    return None, turned_down
+
+
+# Words a shortened subject should not end on ("... under unusual and…" reads as broken).
+_DANGLING = frozenset({"a", "an", "and", "or", "of", "the", "for", "on", "in", "to", "at", "by", "with", "under",
+                       "after", "from", "as", "its", "their", "while", "amid", "up", "was", "were", "is", "be",
+                       "would", "that", "which", "who"})
+
+
+def shorten(s: str, n: int) -> str:
+    """s cut at a word boundary to at most n characters, ending in an ellipsis, without a dangling small word or
+    punctuation at the cut."""
+    s = " ".join(s.split())
+    if len(s) <= n:
+        return s
+    words = s[:n].rsplit(" ", 1)[0].split()
+    while words and (words[-1].lower().strip(",;:()") in _DANGLING or words[-1] in {"—", "-", "–"}):
+        words.pop()
+    return " ".join(words).rstrip(",;:—–-(") + "…"
+
+
+def fallback(top: str, max_chars: int = MAX_CHARS) -> str:
+    """The top item's own text with its dates taken out ('introduced Nov 24' -> 'introduced'), cut at a word."""
+    s = _DATE_PHRASE.sub("", norm(top))
+    s = re.sub(r"\s+([.,;:)])", r"\1", s)
+    s = re.sub(r",(?=[.;:])", "", s).strip().rstrip(".")
+    return shorten(s, max_chars)
+
+
+def prefix(name: str) -> str:
+    """The subject up to the written part: 'AI news in Congress: '."""
+    return CONFIG["template"].format(name=name, top="")
+
+
+def compose(name: str, written: str | None) -> str:
+    """'<name>: <written>', or the name alone (no_top)."""
+    if not written:
+        return CONFIG["no_top"].format(name=name)
+    return CONFIG["template"].format(name=name, top=written)
+
+
+def prompt(name: str, max_chars: int = MAX_CHARS) -> str:
+    return (CONFIG["prompt"].replace("<<NAME>>", name).replace("<<PREFIX>>", prefix(name))
+            .replace("<<MAX>>", str(max_chars)))
+
+
+def cost(usage) -> float:
+    pin, pout = CONFIG["price_per_mtok"]
+    return (getattr(usage, "input_tokens", 0) * pin + getattr(usage, "output_tokens", 0) * pout) / 1e6
+
+
+def ask(name: str, top: str, client=None, max_chars: int = MAX_CHARS) -> tuple[list[str], float]:
+    """One call (subject.yaml model): (up to three options without the prefix, cost in USD)."""
+    if client is None:
+        import anthropic  # the repos that use this module install it; congress-common itself does not need it
+        client = anthropic.Anthropic()
+    r = client.messages.create(
+        model=CONFIG["model"], max_tokens=int(CONFIG["max_tokens"]),
+        tools=[{"name": TOOL, "description": "Record the subject options, longest first.", "input_schema": SCHEMA}],
+        tool_choice={"type": "tool", "name": TOOL},
+        messages=[{"role": "user", "content": prompt(name, max_chars) + "\n" + norm(top)}])
+    raw = next((b.input for b in r.content if getattr(b, "type", "") == "tool_use"), None) or {}
+    out, pre = [], prefix(name)
+    for o in raw.get("options") or []:
+        o = norm(str(o or ""))
+        out.append(o[len(pre):].strip() if o.startswith(pre) else o)
+    return out, cost(r.usage)
+
+
+def write(name: str, top: str | None, *, use_model: bool = True, ask_fn=None,
+          max_chars: int = MAX_CHARS) -> tuple[str, dict]:
+    """(the subject, a record of how it was written for the run's JSON). ``top``: the top item's plain text as the
+    email shows it, or None for an edition with no top item. ``ask_fn(name, top, max_chars)`` -> (options, usd)
+    replaces the model call (tests); with use_model False no call is made and the fallback is used."""
+    if not top or not top.strip():
+        return compose(name, None), {"top": None, "how": "no top item: the name alone"}
+    rec: dict = {"top": norm(top), "options": [], "turned_down": [], "usd": 0.0}
+    written = None
+    if use_model:
+        try:
+            opts, usd = (ask_fn or (lambda n, t, m: ask(n, t, max_chars=m)))(name, top, max_chars)
+            rec["options"], rec["usd"] = opts, round(usd, 6)
+            written, rec["turned_down"] = choose(opts, top, max_chars)
+        except Exception as exc:  # noqa: BLE001 - any failure falls back to the top item's own words
+            rec["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+    else:
+        rec["error"] = "no model call"
+    if written:
+        rec["how"] = "model option, checked"
+    else:
+        written = fallback(top, max_chars)
+        rec["how"] = "fallback: the top item's text cut at a word"
+    rec["written"] = written
+    return compose(name, written), rec
