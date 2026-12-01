@@ -8,8 +8,8 @@ headline (2026-12-01; no dates in any subject). Model, prompt, lengths and word 
 - check: the problems with one option (empty list = fine): longer than max_chars; a number, number word or dollar
   figure the top item does not state (a dollar figure may be shortened: "$1.2B" for "$1,229,179,038"); a name or
   acronym after the first word that is not in the top item (an acronym passes when checks.EXPANSIONS spells it out
-  there, "AI" for "artificial intelligence", or when it is the initials of a whole name there, "NRC" for "Nuclear
-  Regulatory Commission"); "passes", "takes effect", "law", "signed", "approves", "will" and the other
+  there, "AI" for "artificial intelligence", or checks.AMPERSAND does, "R&D" for "research and development", or
+  when it is the initials of a whole name there, "NRC" for "Nuclear Regulatory Commission"); "passes", "takes effect", "law", "signed", "approves", "will" and the other
   needs_support words when the top item does not use them; "would require" (or "plans to", "proposes to", ...)
   turned into "requires"; a month and day, a weekday, "week of", hype, "?" or "!"; an emoji;
 - choose: the first option with no problems, and the ones turned down with why;
@@ -27,7 +27,7 @@ from importlib.resources import files
 
 import yaml
 
-from .checks import EXPANSIONS
+from .checks import AMPERSAND, EXPANSIONS
 
 CONFIG: dict = yaml.safe_load(files(__package__).joinpath("subject.yaml").read_text(encoding="utf-8"))
 MAX_CHARS: int = int(CONFIG["max_chars"])
@@ -197,11 +197,13 @@ def initials(top: str) -> set[str]:
 
 def name_in_top(name: str, hay: str, inits: frozenset[str] | set[str] = frozenset()) -> bool:
     """``hay``: the top item's text, norm()ed and casefolded; ``inits``: its initials(). 'FAST-41' passes when
-    'FAST-41' is there; 'AI' when 'artificial intelligence' is (checks.EXPANSIONS); 'NRC' when 'Nuclear Regulatory
-    Commission' is; 'Dept' when 'department' is (abbreviations)."""
+    'FAST-41' is there; 'AI' when 'artificial intelligence' is (checks.EXPANSIONS); 'R&D' when 'research and
+    development' is (checks.AMPERSAND); 'NRC' when 'Nuclear Regulatory Commission' is; 'Dept' when 'department' is (abbreviations)."""
     if name in ALLOWED_NAMES or _word_in(name, hay):
         return True
     if any(e in hay for e in EXPANSIONS.get(name.casefold(), ())):
+        return True
+    if any(e in hay for e in AMPERSAND.get(name.casefold(), ())):     # 'R&D' when 'research and development' is
         return True
     if name.casefold() in ABBREVIATIONS and _word_in(ABBREVIATIONS[name.casefold()], hay):
         return True

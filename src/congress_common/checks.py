@@ -59,6 +59,14 @@ EXPANSIONS = {"va": ["veterans affairs"], "opm": ["office of personnel managemen
               "foia": ["freedom of information", "section 552", "552(b)"],
               "nepa": ["national environmental policy", "4321"]}
 EXPANSIONS["ferc"] = EXPANSIONS["ferc"] + ["federal power act"]   # FPA's "the Commission" is FERC
+# Ampersand acronyms in a subject line (subject.name_in_top): each passes when the top item spells it out ("R&D" for
+# "research and development": the RSI Safety Act's top item, AI, week of Nov 23, 2026). A table, not a rule from
+# initials: "rules and directives" is not R&D. Kept apart from EXPANSIONS so check_summary's acronym rule is unchanged.
+AMPERSAND = {"r&d": ["research and development", "research & development"],
+             "s&t": ["science and technology", "science & technology"],
+             "o&m": ["operation and maintenance", "operations and maintenance"],
+             "m&a": ["mergers and acquisitions"],
+             "p&l": ["profit and loss"]}
 
 # A law the description may name when the source cites it only by its place in the Code: "the Freedom of Information
 # Act" for "section 552 of title 5" (transparency, Nov 16, 2026: "disclosure under section 552(b)(4) of title 5").

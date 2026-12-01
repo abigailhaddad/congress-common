@@ -297,3 +297,28 @@ def test_takes_effect_needs_the_top_item():
     assert S.check("OPM rule takes effect", took) == ["says 'takes effect', which the top item does not"]
     assert ok("OPM confirms rule took effect", took)
     assert S.check("NHTSA survey takes effect", NHTSA) == ["says 'takes effect', which the top item does not"]
+
+
+# The RSI Safety Act top item (congress-ai, week of Nov 23, 2026): Haiku's "R&D" option was turned down because the
+# top item spells it out.
+RSI = ("New this week: H.R. 11157, RSI Safety Act of 2026 from Rep. Josh Gottheimer (D-NJ), introduced Nov 24. "
+       "Creates a Commerce Department office and program requiring large AI developers to disclose how they automate "
+       "frontier AI research and development.")
+
+
+def test_ampersand_acronym_spelled_out_in_top_item_passes():
+    assert ok("Bill would require AI developers to disclose automated R&D", RSI)
+    assert ok("RSI Safety Act targets automated AI R&D", RSI)
+    assert S.name_in_top("R&D", S.norm(RSI).casefold())
+
+
+def test_ampersand_acronym_not_spelled_out_still_fails():
+    probs = S.check("Bill would require AI developers to disclose S&T plans", RSI)
+    assert any("S&T" in p for p in probs)
+    probs = S.check("Bill would require AI developers to disclose R&D", FIRES)   # no "research and development" there
+    assert any("R&D" in p for p in probs)
+    # a name not in the top item still fails next to a spelled-out R&D
+    probs = S.check("Bill would require OpenAI to disclose automated R&D", RSI)
+    assert any("OpenAI" in p for p in probs)
+    # initials alone are not enough: "rules and directives" is not R&D
+    assert not S.name_in_top("R&D", "the agency issues rules and directives")
