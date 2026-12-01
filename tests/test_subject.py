@@ -131,20 +131,45 @@ def test_choose_none():
         None, [{"value": "House passes AWARE Act", "reason": "says 'passes', which the top item does not"}])
 
 
-def test_fallback_is_the_top_item_cut_at_a_word_without_dates():
-    f = S.fallback(BAAJA)
-    assert f == "H.R. 2347, Bipartisan American Affordability and Jobs Act…"
-    assert len(f) <= S.MAX_CHARS
-    assert S.fallback("S. 1 passed the Senate, 62-33 on Nov 19.", 80) == "S. 1 passed the Senate, 62-33"
-    g = S.fallback(FIRES, 200)
-    assert "Nov" not in g and g.startswith("New this week: H.R. 11154, Fight Fires and Fight Cancer Act from Rep. "
-                                           "Josh Gottheimer (D-NJ), introduced. Bars")
-    for top in (AWARE, BAAJA, FIRES, BRIDGE):
-        assert not S.DATE.search(S.fallback(top, 400)), top
+# The fallback (2026-12-01): never an ellipsis, never the "X published a notice:" frame, at most 60 characters.
+WORKERS = ("S. 3296, Improving Access to Workers' Compensation for Injured Federal Workers Act of 2025 from Sen. Susan "
+           "Collins (R-ME), passed the Senate by unanimous consent on Nov 16. Adds physician assistants and nurse "
+           "practitioners as eligible providers under the Federal Employees' Compensation Act for injured federal workers.")
+EOP = ("The Executive Office of the President published a presidential document: Protecting the Executive's Privileges "
+       "and Enhancing Efficiencies in Federal Contracting (2026-24114). Requires federal contractors to notify the White "
+       "House and agencies before answering congressional requests about their work.")
+FEC = ("Senate Rules held a nomination hearing on Nov 17: Hearing on nominations of Ashley Stow and Andrew Woodson to "
+       "be Members of the Federal Election Commission (Senate nomination hearing).")
+CLOUD = ("Rep. Michael Cloud (R-TX) introduced H.R. 10971 on November 10 to provide an exemption to certain floating dry "
+         "docks in Ingleside, Texas, from the Jones Act.")
 
 
-def test_shorten_drops_dangling_words():
-    assert S.shorten("Senate passes the bill on the floor of the Senate", 30) == "Senate passes the bill…"
+@pytest.mark.parametrize("top,want", [
+    (WORKERS, "S. 3296 passed the Senate by unanimous consent"),         # the bill's number and what happened
+    (BAAJA, "H.R. 2347 passed the Senate with changes, 62-33"),
+    (AWARE, "H.R. 9381 was reported by House Education and Workforce"),
+    (FIRES, "H.R. 11154, Fight Fires and Fight Cancer Act, introduced"),  # the whole first sentence fits
+    (EOP, "Protecting the Executive's Privileges"),                       # the frame dropped; cut where a phrase ends
+    (FEC, "Senate Rules held a nomination hearing"),                      # up to a clause break
+    (BRIDGE, "Rep. Vince Fong introduced H.R. 11055, the BRIDGE AI Act"),  # "Rep." does not end the sentence
+    (CLOUD, "Rep. Michael Cloud introduced H.R. 10971"),                  # not "... to provide"
+])
+def test_fallback(top, want):
+    assert S.fallback(top) == want
+
+
+def test_fallback_never_has_an_ellipsis_a_date_a_frame_or_a_dangling_word():
+    for top in (AWARE, BAAJA, FIRES, BRIDGE, WORKERS, EOP, FEC, CLOUD, MONEY, NRC, NHTSA):
+        for n in (25, 40, 60):
+            f = S.fallback(top, n)
+            assert f and len(f) <= n and "…" not in f and "..." not in f, (top, n, f)
+            assert not S.DATE.search(f) and " published " not in f and f.count("(") == f.count(")")
+            assert f.split()[-1].lower().strip(",;:") not in S._DANGLING and not f.endswith((",", ";", ":"))
+
+
+def test_bill_number_alone_when_what_happened_does_not_fit():
+    assert S.fallback(WORKERS, 33) == "S. 3296 passed the Senate"          # the top item's words, cut where a phrase ends
+    assert S.fallback(WORKERS, 15) == "S. 3296"                            # one word of what happened is not enough
 
 
 def test_compose():

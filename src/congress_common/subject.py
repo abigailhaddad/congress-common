@@ -13,7 +13,7 @@ headline (2026-12-01; no dates in any subject). Model, prompt, lengths and word 
   needs_support words when the top item does not use them; "would require" (or "plans to", "proposes to", ...)
   turned into "requires"; a month and day, a weekday, "week of", hype, "?" or "!"; an emoji;
 - choose: the first option with no problems, and the ones turned down with why;
-- fallback: when no option passes or the call fails, the top item's own text, dates taken out, cut at a word;
+- fallback: when no option passes or the call fails, the top item's own words: no date, no ellipsis, no agency frame;
 - compose: "<name>: <written>", or the name alone when the edition has no top item.
 
 Ported from federal-ja-documents (src/federal_ja/digest: model.subject_options, verify.choose_subject,
@@ -277,30 +277,98 @@ def choose(options, top: str, max_chars: int = MAX_CHARS) -> tuple[str | None, l
     return None, turned_down
 
 
-# Words a shortened subject should not end on ("... under unusual and…" reads as broken).
+# Words a cut subject should not end on ("... under unusual and" reads as broken).
 _DANGLING = frozenset({"a", "an", "and", "or", "of", "the", "for", "on", "in", "to", "at", "by", "with", "under",
                        "after", "from", "as", "its", "their", "while", "amid", "up", "was", "were", "is", "be",
-                       "would", "that", "which", "who"})
+                       "would", "that", "which", "who", "&"})
+FB = CONFIG["fallback"]
+# "The Executive Office of the President published a presidential document: ", "Commerce's Bureau of Industry and
+# Security issued an interim final rule: " (federal-register's lead): the frame before the document's title
+_FRAME = re.compile(r"^[^:]{1,160}?\s(?:" + "|".join(FB["frame_verbs"]) + r")\b[^:]{0,80}:\s+")
+_LEAD_IN = re.compile(r"^(?:" + "|".join(re.escape(x) for x in FB["lead_ins"]) + r")\s*")
+_PARENS = re.compile(r"\s*\([^()]*\)")
+# " from Rep. Tim Walberg," / " from Sen. Susan Collins," (the Congress lead's sponsor), up to the next comma
+_SPONSOR = re.compile(r"\s+from (?:Rep|Sen|Del|Res\. Comm)\.\s[^,;]+?(?=,)")
+_LABEL = re.compile(r"^((?:H\.R\.|S\.|H\.Res\.|S\.Res\.|H\.J\.Res\.|S\.J\.Res\.|H\.Con\.Res\.|S\.Con\.Res\.) \d+)\b")
+_ABBR = frozenset(FB["abbreviations"])
 
 
-def shorten(s: str, n: int) -> str:
-    """s cut at a word boundary to at most n characters, ending in an ellipsis, without a dangling small word or
-    punctuation at the cut."""
-    s = " ".join(s.split())
-    if len(s) <= n:
-        return s
-    words = s[:n].rsplit(" ", 1)[0].split()
-    while words and (words[-1].lower().strip(",;:()") in _DANGLING or words[-1] in {"—", "-", "–"}):
-        words.pop()
-    return " ".join(words).rstrip(",;:—–-(") + "…"
+def first_sentence(s: str) -> str:
+    """s up to its first full stop that ends a sentence, not an abbreviation ('Rep.', 'H.R.', 'S.', 'U.S.')."""
+    for m in re.finditer(r"\.(?=\s+[A-Z\"'])", s):
+        tok = s[:m.start()].split()[-1] if s[:m.start()].split() else ""
+        if tok + "." in _ABBR or "." in tok or re.fullmatch(r"[A-Z]", tok):
+            continue
+        return s[:m.start()]
+    return s.rstrip(".")
+
+
+def _clean_end(words: list[str]) -> list[str]:
+    words = list(words)
+    while words:
+        if words[-1].lower().strip(",;:") in _DANGLING or not re.search(r"\w", words[-1]):
+            words.pop()
+        elif len(words) >= 2 and words[-2].lower() == "to":      # "... to provide": a verb left without its object
+            del words[-2:]
+        else:
+            break
+    if words:
+        words[-1] = words[-1].rstrip(",;:")
+    return words
+
+
+def cut(s: str, n: int) -> str:
+    """s cut at a word to at most n characters, ending cleanly: no ellipsis, no small word or punctuation left at the
+    end, no open parenthesis. Prefers to end where a phrase ends (before a small word or after a comma): 'Protecting
+    the Executive's Privileges and Enhancing ...' -> 'Protecting the Executive's Privileges'."""
+    words = s.split()
+    good = anyc = ""
+    for k in range(1, len(words) + 1):
+        c = " ".join(_clean_end(words[:k]))
+        if len(" ".join(words[:k]).rstrip(",;:")) > n:
+            break
+        if not c or c.count("(") != c.count(")"):
+            continue
+        anyc = c
+        nxt = words[k].lower() if k < len(words) else ""
+        if k == len(words) or nxt in _DANGLING or words[k - 1].endswith((",", ";", ":")):
+            good = c
+    return good if len(good.split()) >= 2 else anyc
 
 
 def fallback(top: str, max_chars: int = MAX_CHARS) -> str:
-    """The top item's own text with its dates taken out ('introduced Nov 24' -> 'introduced'), cut at a word."""
+    """The top item's own words when no written option passes (2026-12-01: never an ellipsis, never the
+    'X published a notice:' frame). Dates, the lead-in ('New this week:'), the agency frame, parentheses and the
+    sponsor are taken out; then the first sentence if it fits; for a bill, its number and what happened, in the top
+    item's words ('S. 3296 passed the Senate by unanimous consent'), or the number alone; otherwise the sentence up
+    to a clause break, or cut at a word where a phrase ends."""
     s = _DATE_PHRASE.sub("", norm(top))
-    s = re.sub(r"\s+([.,;:)])", r"\1", s)
-    s = re.sub(r",(?=[.;:])", "", s).strip().rstrip(".")
-    return shorten(s, max_chars)
+    s = _LEAD_IN.sub("", s)
+    s = _FRAME.sub("", s, count=1)
+    s = _PARENS.sub("", s)
+    s = _SPONSOR.sub("", s)
+    s = re.sub(r"\s+([.,;:])", r"\1", s)
+    s = re.sub(r"[,;:](?=[.,;:])", "", s).strip()
+    sent = first_sentence(s).strip().rstrip(".,;: ")
+    if len(sent) <= max_chars:
+        return sent
+    label = _LABEL.match(sent)
+    if label:
+        parts = [p.strip() for p in sent.split(", ")]
+        at = next((i for i, p in enumerate(parts[1:], 1) if p[:1].islower()), None)
+        if at is not None:
+            action = ", ".join(parts[at:])
+            room = max_chars - len(label.group(1)) - 1
+            short = action if len(action) <= room else cut(action, room)
+            if len(short.split()) >= 2:
+                return f"{label.group(1)} {short}"
+        return label.group(1)
+    breaks = [m.start() for m in re.finditer(r"[,;:](?=\s)", sent) if m.start() <= max_chars]
+    for b in reversed(breaks):
+        head = " ".join(_clean_end(sent[:b].split()))
+        if len(head.split()) >= 3 and head.count("(") == head.count(")"):
+            return head
+    return cut(sent, max_chars)
 
 
 def prefix(name: str) -> str:
@@ -365,6 +433,6 @@ def write(name: str, top: str | None, *, use_model: bool = True, ask_fn=None,
         rec["how"] = "model option, checked"
     else:
         written = fallback(top, max_chars)
-        rec["how"] = "fallback: the top item's text cut at a word"
+        rec["how"] = "fallback: the top item's own words"
     rec["written"] = written
     return compose(name, written), rec

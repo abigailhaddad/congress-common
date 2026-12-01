@@ -6,8 +6,8 @@
 # federal-ja-documents writes its digest subject (its prompts.yaml `subject:` stage). One cheap call (the model
 # below) gets the top item's text only, as the email shows it, and writes three options, longest to shortest. The
 # code takes the first that fits max_chars and passes subject.check (numbers, dollar figures and names in the top
-# item; "would" and "plans to" kept; no date); if none does, or the call fails, it uses the top item's own text cut
-# at a word. An edition with no top item gets the readable name alone.
+# item; "would" and "plans to" kept; no date); if none does, or the call fails, it uses the top item's own words
+# (subject.fallback: no ellipsis, no agency frame). An edition with no top item gets the readable name alone.
 
 # "{name}: {top}": the readable name (each topic's `name`), then the written part. no_top: an edition with no top item.
 template: "{name}: {top}"
@@ -51,6 +51,15 @@ keep_modal: '\b(would|could|may|might|plans? to|proposes? to|intends? to|seeks? 
 # spells it out there; an abbreviation below passes when its word is there.
 allowed_names: ["U.S", "US", "United", "States"]
 abbreviations: {Dept: department, Govt: government, Admin: administration}
+
+# The fallback (no written option passed): the top item's own words, never cut off with an ellipsis (2026-12-01).
+# frame_verbs: the verb of a Federal Register lead's frame ("<agency> published a notice: <title>"), which the
+# fallback drops; lead_ins: words before the item that the fallback drops; abbreviations: words ending in a full
+# stop that do not end a sentence.
+fallback:
+  frame_verbs: [issued, published, proposed, announced, withdrew, corrected, extended, reopened, delayed, filed]
+  lead_ins: ["New this week:"]
+  abbreviations: [Rep., Sen., Del., Comm., Res., Con., Rept., Inc., No., Nos., Dr., Jr., Sr., Mr., Ms., Mrs., St., Co., Corp., Ltd., Gen., Gov., Dept., Sec., Pub., Stat., v., vs.]
 
 # No date of any kind (the email's own date shows when it was sent), no hype, no question or exclamation.
 banned: '\b(?:week of|this week|last week|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|shocking|massive|landmark|sweeping|historic|stunning|whoa|woah|groundbreaking|game[- ]chang\w*|crucial|pivotal|explosive|bombshell|you should|worth (?:watching|reading)|keep an eye)\b|[?!]'
