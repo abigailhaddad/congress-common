@@ -32,3 +32,18 @@ def test_check_summary_takes_a_rounded_amount_and_refuses_a_wrong_one():
     assert not ok and "300" in why
     ok, why = checks.check_summary("Authorizes $317 million for the Department of Energy.", src, "X")
     assert not ok and "317" in why
+
+
+def test_receipts_act_150_million():
+    """H.R. 11159, RECEIPTS Act (AI, week of Nov 23, 2026): the description said "$150,000,000"; rounded it is
+    "$150 million" (or "$150M"), and both pass against the bill's own words."""
+    src = ("(1) Authorization.--In addition to amounts otherwise available, there is authorized to be appropriated for "
+           "the Department of Defense the following sums: (A) $150,000,000 for the deployment of automation and "
+           "artificial intelligence to accelerate the audits of the financial statement of the Department.")
+    assert money.round_money(150_000_000) == "$150 million"
+    for amt in ("$150 million", "$150M", "$150,000,000"):
+        s = f"Authorizes {amt} for the Defense Department to deploy automation and artificial intelligence to speed audits of its financial statements."
+        assert checks.check_summary(s, src, "RECEIPTS Act")[0], amt
+    for amt in ("$150.0 million", "$0.15 billion", "$15 million"):
+        s = f"Authorizes {amt} for the Defense Department to deploy automation and artificial intelligence."
+        assert not checks.check_summary(s, src, "RECEIPTS Act")[0], amt
