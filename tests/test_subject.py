@@ -224,3 +224,34 @@ def test_ask_parses_the_tool_call_and_strips_a_repeated_prefix():
     opts, usd = S.ask("AI news in Congress", AWARE, client=Client())
     assert opts == ["AWARE Act reported", "AWARE Act reported"]
     assert usd == pytest.approx((1000 * 0.5 + 100 * 2.5) / 1e6)
+
+
+# ---------------------------------------------------------------- acronyms from the top item's own names (FR, Nov 16 and 23)
+
+NRC = ("The Nuclear Regulatory Commission issued a direct final rule: 2026-23001 Licensing fees (2026-23001). Updates "
+       "fee schedules. It takes effect Dec 17.")
+NHTSA = ("Transportation's National Highway Traffic Safety Administration published a notice: 2026-22990 Crash survey "
+         "(2026-22990). Proposes a new survey of drivers.")
+
+
+def test_acronym_made_from_a_name_in_the_top_item_passes():
+    assert ok("NRC direct final rule updates fee schedules", NRC)
+    assert ok("NHTSA proposes a new survey of drivers", NHTSA)
+    assert S.check("NHTSA and FAA propose a new survey of drivers", NHTSA) == ["names not in the top item: ['FAA']"]
+    assert S.check("TSA proposes driver survey", NHTSA) == ["names not in the top item: ['TSA']"]   # part of a name
+    assert S.initials(NHTSA) >= {"nhtsa"} and "tnhtsa" not in S.initials(NHTSA)
+    assert S.check("XRC proposes driver survey", NHTSA) == ["names not in the top item: ['XRC']"]
+
+
+def test_two_letter_acronyms_are_not_guessed_from_initials():
+    assert S.check("Bill on HT safety", NHTSA) == ["names not in the top item: ['HT']"]
+
+
+def test_abbreviation_of_a_word_in_the_top_item():
+    top = "The Defense Department published a notice: 2026-1 Potential survey (2026-1). Proposes a survey."
+    assert ok("Defense Dept proposes a survey", top)
+
+
+def test_takes_effect_needs_the_top_item():
+    assert ok("NRC fee rule takes effect", NRC)
+    assert S.check("NHTSA survey takes effect", NHTSA) == ["says 'takes effect', which the top item does not"]

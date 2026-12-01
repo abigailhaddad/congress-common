@@ -37,13 +37,19 @@ needs_support:
   - '\bblock\w*'
   - '\bkill\w*'
   - '\bcancel\w*'
+  - '\bt(?:ake|akes|ook|aken|aking) effect\b'
+  - '\beffective\b'
 
 # "would require" in the top item may not become "requires" in the subject (the J&A subject prompt's rule: keep
 # "plans to" and "would"). Each is followed by the verb it governs.
 keep_modal: '\b(would|could|may|might|plans? to|proposes? to|intends? to|seeks? to)\s+(?:not\s+)?([a-z]+)'
 
-# Names the subject may use without the top item spelling them out (names after the first word are checked).
+# Names the subject may use without the top item spelling them out (names after the first word are checked). An
+# acronym also passes when it is the initials of a name in the top item ("NRC" for "Nuclear Regulatory Commission",
+# "NHTSA" for "National Highway Traffic Safety Administration"; at least three letters) or when checks.EXPANSIONS
+# spells it out there; an abbreviation below passes when its word is there.
 allowed_names: ["U.S", "US", "United", "States"]
+abbreviations: {Dept: department, Govt: government, Admin: administration}
 
 # No date of any kind (the email's own date shows when it was sent), no hype, no question or exclamation.
 banned: '\b(?:week of|this week|last week|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|shocking|massive|landmark|sweeping|historic|stunning|whoa|woah|groundbreaking|game[- ]chang\w*|crucial|pivotal|explosive|bombshell|you should|worth (?:watching|reading)|keep an eye)\b|[?!]'

@@ -8,7 +8,8 @@ headline (2026-12-01; no dates in any subject). Model, prompt, lengths and word 
 - check: the problems with one option (empty list = fine): longer than max_chars; a number, number word or dollar
   figure the top item does not state (a dollar figure may be shortened: "$1.2B" for "$1,229,179,038"); a name or
   acronym after the first word that is not in the top item (an acronym passes when checks.EXPANSIONS spells it out
-  there: "AI" for "artificial intelligence"); "passes", "law", "signed", "approves", "will" and the other
+  there, "AI" for "artificial intelligence", or when it is the initials of a whole name there, "NRC" for "Nuclear
+  Regulatory Commission"); "passes", "takes effect", "law", "signed", "approves", "will" and the other
   needs_support words when the top item does not use them; "would require" (or "plans to", "proposes to", ...)
   turned into "requires"; a month and day, a weekday, "week of", hype, "?" or "!"; an emoji;
 - choose: the first option with no problems, and the ones turned down with why;
@@ -34,6 +35,7 @@ NEEDS_SUPPORT = [re.compile(p, re.I) for p in CONFIG["needs_support"]]
 KEEP_MODAL = re.compile(CONFIG["keep_modal"], re.I)
 BANNED = re.compile(CONFIG["banned"], re.I)
 ALLOWED_NAMES = frozenset(CONFIG["allowed_names"])
+ABBREVIATIONS = {k.casefold(): v for k, v in CONFIG["abbreviations"].items()}
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["options"],
           "properties": {"options": {"type": "array", "items": {"type": "string"}}}}
 TOOL = "record_subject"
@@ -169,15 +171,40 @@ def _word_in(word: str, hay: str) -> bool:
     return bool(re.search(rf"(?<![\w]){re.escape(word.casefold())}(?![\w])", hay))
 
 
-def name_in_top(name: str, hay: str) -> bool:
-    """``hay``: the top item's text, norm()ed and casefolded. 'FAST-41' passes when 'FAST-41' is there; 'AI' when
-    'artificial intelligence' is (checks.EXPANSIONS)."""
+_SMALL = {"of", "and", "for", "the", "on", "in", "to", "&"}
+
+
+def initials(top: str) -> set[str]:
+    """The initials of every whole name (a run of capitalized words) in the top item, with and without the small words
+    inside it: 'The Nuclear Regulatory Commission' -> NRC; 'Department of Defense' -> DD, DOD. A possessive ends a
+    name: "Transportation's National Highway Traffic Safety Administration" -> NHTSA, never TSA (casefolded)."""
+    out = set()
+    text = re.sub(r"(\w)'s\b", r"\1 ,", norm(top))          # "Transportation's National" -> two names
+    for run in re.findall(r"[A-Z][\w&.-]*(?:\s+(?:(?:of|and|for|the|on|in|to|&)\s+)*[A-Z][\w&.-]*)*", text):
+        words = run.split()
+        if words and words[0].casefold() == "the":
+            words = words[1:]
+        for keep_small in (False, True):
+            letters = "".join(w[0] for w in words if keep_small or w.casefold() not in _SMALL).casefold()
+            if len(letters) >= 3:
+                out.add(letters)
+    return out
+
+
+def name_in_top(name: str, hay: str, inits: frozenset[str] | set[str] = frozenset()) -> bool:
+    """``hay``: the top item's text, norm()ed and casefolded; ``inits``: its initials(). 'FAST-41' passes when
+    'FAST-41' is there; 'AI' when 'artificial intelligence' is (checks.EXPANSIONS); 'NRC' when 'Nuclear Regulatory
+    Commission' is; 'Dept' when 'department' is (abbreviations)."""
     if name in ALLOWED_NAMES or _word_in(name, hay):
         return True
     if any(e in hay for e in EXPANSIONS.get(name.casefold(), ())):
         return True
+    if name.casefold() in ABBREVIATIONS and _word_in(ABBREVIATIONS[name.casefold()], hay):
+        return True
+    if len(name) >= 3 and sum(c.isupper() for c in name) >= len(name) - 1 and name.casefold() in inits:
+        return True
     parts = [p for p in re.split(r"[-/]", name) if p]
-    return len(parts) > 1 and all(name_in_top(p, hay) for p in parts)
+    return len(parts) > 1 and all(name_in_top(p, hay, inits) for p in parts)
 
 
 # --------------------------------------------------------------- the checks
@@ -205,7 +232,8 @@ def check(text: str, top: str, max_chars: int = MAX_CHARS) -> list[str]:
     no_amounts = t
     for _, _, (a, b) in reversed(amounts(t)):          # dollar figures were checked as numbers above
         no_amounts = no_amounts[:a] + " " + no_amounts[b:]
-    missing = [w for w in names_in(no_amounts) if not name_in_top(w, hay)]
+    inits = initials(src)
+    missing = [w for w in names_in(no_amounts) if not name_in_top(w, hay, inits)]
     if missing:
         problems.append(f"names not in the top item: {missing}")
     for p in NEEDS_SUPPORT:
