@@ -428,6 +428,13 @@ def ask(name: str, top: str, client=None, max_chars: int = MAX_CHARS) -> tuple[l
     return out, cost(r.usage)
 
 
+def retry_note(turned_down: list[dict]) -> str:
+    """What the retry is told: each option turned down and why."""
+    lines = [f"- {d['value']}: {d['reason']}" for d in turned_down]
+    return ("Your earlier options were turned down by the checks:\n" + "\n".join(lines)
+            + "\nWrite three new options that avoid those problems. Use names only as the text above writes them.")
+
+
 def write(name: str, top: str | None, *, use_model: bool = True, ask_fn=None,
           max_chars: int = MAX_CHARS) -> tuple[str, dict]:
     """(the subject, a record of how it was written for the run's JSON). ``top``: the top item's plain text as the
@@ -439,9 +446,18 @@ def write(name: str, top: str | None, *, use_model: bool = True, ask_fn=None,
     written = None
     if use_model:
         try:
-            opts, usd = (ask_fn or (lambda n, t, m: ask(n, t, max_chars=m)))(name, top, max_chars)
+            call = ask_fn or (lambda n, t, m: ask(n, t, max_chars=m))
+            opts, usd = call(name, top, max_chars)
             rec["options"], rec["usd"] = opts, round(usd, 6)
             written, rec["turned_down"] = choose(opts, top, max_chars)
+            if not written and rec["turned_down"]:
+                # one retry that names what was wrong (2026-12-01: fr-privacy's three options all said "OSHA" for
+                # the Occupational Safety and Health Review Commission and the subject fell back to the document's
+                # title); the new options are checked against the top item itself, never against this note
+                opts2, usd2 = call(name, top + "\n\n" + retry_note(rec["turned_down"]), max_chars)
+                rec["retry_options"], rec["usd"] = opts2, round(usd + usd2, 6)
+                written, more = choose(opts2, top, max_chars)
+                rec["turned_down"] += more
         except Exception as exc:  # noqa: BLE001 - any failure falls back to the top item's own words
             rec["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
     else:

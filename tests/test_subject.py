@@ -357,3 +357,29 @@ def test_floor_schedule_top_item_subjects():
     assert ok("House to vote on Senate changes to H.R. 2347", FLOOR)
     assert any("passes" in p for p in S.check("House passes Senate changes to H.R. 2347", FLOOR))
     assert any("week of" in p for p in S.check("House vote week of Nov 30 on H.R. 2347", FLOOR))
+
+
+OSHRC = ("The Occupational Safety and Health Review Commission proposed a rule: Regulations Implementing the Privacy Act "
+         "(2026-23762). Proposes letting people email Privacy Act requests and requiring the same identity proof in "
+         "person or by mail, plus a signed declaration. Comments are due Dec 23.")
+
+
+def test_a_second_try_names_what_was_wrong_and_is_checked_against_the_top_item():
+    # 2026-12-01 fr-privacy preview: all three options said "OSHA", which the top item never does
+    calls = []
+
+    def fake(name, top, max_chars):
+        calls.append(top)
+        if len(calls) == 1:
+            return ["OSHA Review Commission proposes email Privacy Act requests"], 0.001
+        return ["Review Commission proposes emailing Privacy Act requests"], 0.001
+    subj, rec = S.write("Privacy Act in the Federal Register", OSHRC, ask_fn=fake)
+    assert subj == "Privacy Act in the Federal Register: Review Commission proposes emailing Privacy Act requests"
+    assert len(calls) == 2 and calls[0] == OSHRC and "OSHA" in calls[1] and "turned down" in calls[1]
+    assert rec["usd"] == 0.002 and rec["how"] == "model option, checked"
+
+
+def test_a_retry_that_repeats_a_name_not_in_the_top_item_still_falls_back():
+    subj, rec = S.write("Privacy Act in the Federal Register", OSHRC,
+                        ask_fn=lambda n, t, m: (["OSHA panel proposes email Privacy Act requests"], 0.001))
+    assert rec["how"].startswith("fallback") and len(rec["turned_down"]) == 2
