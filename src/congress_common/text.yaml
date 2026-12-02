@@ -22,6 +22,7 @@ actions:
   conference: "{chamber} approved the final House-Senate version"
   house_concurs: House accepted the Senate's changes
   senate_concurs: Senate accepted the House's changes
+  rule_reported: "House Rules Committee set the terms for floor debate ({resolution})"   # "Rules Committee Resolution H. Res. N Reported to House"
   approved_by: "Approved by {committee}{changes}"
   approved: "Approved in committee{changes}"
   approved_changes: ", with changes"

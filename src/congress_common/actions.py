@@ -48,7 +48,7 @@ DROP = re.compile(
 QUIET = re.compile(r"^(?:Message on (?:Senate|House) action sent|Held at the desk|Motion to reconsider laid on the table|"
                    r"Motion by Senator .* fell|Motion to (?:table|commit) .*(?:fell|withdrawn)|"
                    r"Subcommittee on .* Discharged|Mr\.|Ms\.|Mrs\.|DEBATE -|Considered under suspension|Committee Consideration "
-                   r"and Mark-up Session Held|Measure laid before Senate|POSTPONED PROCEEDINGS -)", re.I)
+                   r"and Mark-up Session Held|Measure laid before Senate|POSTPONED PROCEEDINGS -|At the conclusion of debate,.*\bpostponed\b)", re.I)
 
 # (rank, pattern): which of a bill's actions is its action of the week (congress-ai-weekly)
 RANKS = [
@@ -110,7 +110,7 @@ def _vote(t: str) -> str:
         return T["voice_vote"]
     if re.search(r"unanimous consent|without objection", t, re.I):
         return T["unanimous_consent"]
-    m = re.search(r"(?:Yeas and Nays|Yea-Nay Vote|recorded vote)[^0-9]*(\d+)\s*-\s*(\d+)", t, re.I)
+    m = re.search(r"(?:Yeas and Nays|Yea-Nay Vote|recorded vote)[^0-9]*(?:\(2/3 required\):?\s*)?(\d+)\s*-\s*(\d+)", t, re.I)
     if m:
         return T["roll_call"].format(yeas=m.group(1), nays=m.group(2))
     return ""
@@ -125,6 +125,8 @@ def plain(a: dict, bill_type: str = "") -> tuple[int, str] | None:
     t = _clean(a.get("text"))
     if not t:
         return None
+    if m := re.match(r"Rules Committee Resolution (H\. ?Res\. ?\d+) Reported to House", t, re.I):
+        return 4, T["rule_reported"].format(resolution=m.group(1))
     if m := re.match(r"Became (Public|Private) Law No:\s*([\d\-]+)", t, re.I):
         return 9, T["became_law"].format(kind=m.group(1).title(), number=m.group(2))
     prefixed = re.match(r"Passed/agreed to in (House|Senate):\s*", t, re.I)

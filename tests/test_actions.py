@@ -117,3 +117,17 @@ def test_clearing_line_has_the_vote_and_postponed_proceedings_is_quiet():
     assert actions.dropped({"text": pp})
     assert [l for _, l in actions.lines([{"date": "2026-12-01", "text": pp}, {"date": "2026-12-01", "text": vote}], "hr")] == [
         "House accepted the Senate's changes, 249–176"]
+
+
+def test_dec_1_2026_floor_lines():
+    p = lambda t: actions.plain({"text": t}, "hr")
+    assert p("On motion to suspend the rules and pass the bill, as amended Agreed to by the Yeas and Nays: (2/3 required): "
+             "419 - 4 (Roll no. 333).")[1].endswith(", 419–4")
+    for t in ("At the conclusion of debate, the Yeas and Nays were demanded and ordered. Pursuant to the provisions of clause 8, "
+              "rule XX, the Chair announced that further proceedings on the motion would be postponed.",
+              "At the conclusion of debate, the chair put the question on the motion to suspend the rules. Mr. Grothman objected "
+              "to the vote on the grounds that a quorum was not present. Further proceedings on the motion were postponed. "
+              "The point of no quorum was considered as withdrawn."):
+        assert actions.dropped({"text": t}), t
+    assert p("Rules Committee Resolution H. Res. 1679 Reported to House. Rule provides for consideration of H.R. 11142, "
+             "H.R. 3495 and H.R. 5267.")[1] == "House Rules Committee set the terms for floor debate (H. Res. 1679)"
