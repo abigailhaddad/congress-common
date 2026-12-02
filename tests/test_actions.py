@@ -88,3 +88,17 @@ def test_without_amendment_is_not_with_changes():
     t = "Committee on Commerce, Science, and Transportation. Ordered to be reported without amendment favorably."
     assert actions.plain({"text": t, "committees": ["Commerce, Science, and Transportation Committee"]}, "s")[1] == \
         "Approved by Senate Commerce"
+
+
+def test_accepting_the_other_chambers_changes_ranks_as_passage():
+    # H.R. 2347 cleared Congress on Dec 1, 2026 this way; it ranked 10 (as nothing), below a committee report
+    for t in ("On motion that the House agree to the Senate amendment Agreed to by the Yeas and Nays: 249 - 176 (Roll no. 332).",
+              "Resolving differences -- House actions: On motion that the House agree to the Senate amendment Agreed to by "
+              "the Yeas and Nays: 249 - 176 (Roll no. 332).",
+              "Resolving differences -- Senate actions: Senate concurred in the House amendment by Yea-Nay Vote. 60 - 38."):
+        assert actions.rank(t) == 90, t
+    for t in ("On motion that the House agree to the Senate amendment with an amendment Agreed to by voice vote.",
+              "Senate concurred in the House amendment with an amendment (SA 101) by Unanimous Consent.",
+              "On motion that the House agree to the Senate amendment Failed by the Yeas and Nays: 200 - 220.",
+              "Mr. Westerman moved that the House agree to the Senate amendment."):
+        assert actions.rank(t) < 90, t

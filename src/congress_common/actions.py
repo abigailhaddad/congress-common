@@ -57,6 +57,10 @@ RANKS = [
     (92, re.compile(r"Presented to President|Cleared for White House", re.I)),
     (90, re.compile(r"^(?:Passed|On passage Passed)|Passed (?:the )?(?:House|Senate)|Passed/agreed to in|"
                     r"Resolution agreed to in|On motion to suspend the rules and pass the bill.*Agreed to", re.I)),
+    # one chamber accepting the other's changes clears the bill (H.R. 2347, Dec 1, 2026: "On motion that the House
+    # agree to the Senate amendment Agreed to by the Yeas and Nays: 249 - 176"); ranked like passage, not as nothing
+    (90, re.compile(r"\bagree to the (?:Senate|House) amendment(?! with)[^.]*\bAgreed to|"
+                    r"\bconcurred in the (?:House|Senate) amendment(?! with an amendment)", re.I)),
     (72, re.compile(r"Reported (?:by|with|without|to|\(Amended\))|Ordered to be Reported|ordered to be reported", re.I)),
     (68, re.compile(r"Mark-?up Session Held", re.I)),
     (58, re.compile(r"^Cloture .*invoked|^Motion to proceed .*agreed to", re.I)),
