@@ -48,7 +48,7 @@ DROP = re.compile(
 QUIET = re.compile(r"^(?:Message on (?:Senate|House) action sent|Held at the desk|Motion to reconsider laid on the table|"
                    r"Motion by Senator .* fell|Motion to (?:table|commit) .*(?:fell|withdrawn)|"
                    r"Subcommittee on .* Discharged|Mr\.|Ms\.|Mrs\.|DEBATE -|Considered under suspension|Committee Consideration "
-                   r"and Mark-up Session Held|Measure laid before Senate)", re.I)
+                   r"and Mark-up Session Held|Measure laid before Senate|POSTPONED PROCEEDINGS -)", re.I)
 
 # (rank, pattern): which of a bill's actions is its action of the week (congress-ai-weekly)
 RANKS = [
@@ -169,9 +169,9 @@ def plain(a: dict, bill_type: str = "") -> tuple[int, str] | None:
     if re.search(r"conference report agreed to", t, re.I) or re.search(r"agreed to conference report", t, re.I):
         return 6, T["conference"].format(chamber=_chamber(a, bill_type))
     if re.search(r"\bagree to the Senate amendment", t, re.I) and not re.search(r"disagree", t, re.I) and re.search(r"agreed to", t[t.lower().rfind("amendment"):], re.I):
-        return 6, T["house_concurs"]
+        return 6, T["house_concurs"] + _vote(t)
     if re.search(r"concurred in the House amendment", t, re.I) and not re.search(r"with an amendment", t, re.I):
-        return 6, T["senate_concurs"]
+        return 6, T["senate_concurs"] + _vote(t)
     ch = _chamber(a, bill_type)
     if re.search(r"ordered to be reported", t, re.I):
         changes = T["approved_changes"] if re.search(r"\bwith (?:an )?amendments?\b", t, re.I) else ""   # not "without amendment"

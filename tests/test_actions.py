@@ -102,3 +102,18 @@ def test_accepting_the_other_chambers_changes_ranks_as_passage():
               "On motion that the House agree to the Senate amendment Failed by the Yeas and Nays: 200 - 220.",
               "Mr. Westerman moved that the House agree to the Senate amendment."):
         assert actions.rank(t) < 90, t
+
+
+def test_clearing_line_has_the_vote_and_postponed_proceedings_is_quiet():
+    # H.R. 2347, Dec 1, 2026: the line said "House accepted the Senate's changes" with no tally, and the chair's
+    # postponed voice vote showed under it as Congress.gov wrote it
+    vote = "On motion that the House agree to the Senate amendment Agreed to by the Yeas and Nays: 249 - 176 (Roll no. 332)."
+    assert actions.plain({"text": vote}, "hr")[1] == "House accepted the Senate's changes, 249–176"
+    assert actions.plain({"text": "Senate concurred in the House amendment by Unanimous Consent."}, "s")[1] == \
+        "Senate accepted the House's changes by unanimous consent"
+    pp = ("POSTPONED PROCEEDINGS - At the conclusion of debate on H.R. 2347, the Chair put the question on agreeing to "
+          "the Senate amendment and by voice vote, announced the ayes had prevailed. Mr. Huffman demanded the yeas and nays "
+          "and the Chair postponed further proceedings until a time to be announced.")
+    assert actions.dropped({"text": pp})
+    assert [l for _, l in actions.lines([{"date": "2026-12-01", "text": pp}, {"date": "2026-12-01", "text": vote}], "hr")] == [
+        "House accepted the Senate's changes, 249–176"]
