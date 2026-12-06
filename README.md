@@ -15,8 +15,8 @@ Each pins it by commit.
   to ..." titles).
 - `record.py`: the Congressional Record from GovInfo: the days with a Record (and gaps in its issue numbers, a day
   not posted yet), every section of a day with its text and members, boilerplate sections, who is speaking at a point
-  in a section, and keyword patterns that match across the Record's line breaks. Used by tracker-weekly;
-  congress-ai-weekly still has its own copy in `sources.py`.
+  in a section, and keyword patterns that match across the Record's line breaks. Used by tracker-weekly
+  and, for `speaker_at`, congress-ai-weekly (one copy, with every guard).
 - `subject.py` (model, prompt, lengths and word lists in `subject.yaml`): the email subject, with no date: the topic's
   readable name and a short version of the edition's top item. One cheap model call sees the top item's text only and
   writes three options; the first that fits and passes the checks is used (its numbers, dollar figures and names are

@@ -3,8 +3,8 @@ the members GovInfo lists, which sections are boilerplate, who is speaking at a 
 that survive the Record's line breaks.
 
 Copied from congress-ai-weekly's sources.py (record_days, record_day, speaker_at, fill_member) and week.py (the
-boilerplate titles), so tracker-weekly can read the Record the same way; congress-ai-weekly still has its own copy
-and can move to this module later. Additions: the day listing pages through GovInfo's results and keeps each issue's
+boilerplate titles), so tracker-weekly can read the Record the same way. speaker_at is now the one copy, used by
+congress-ai-weekly too (it keeps its own record_days/record_day). Additions: the day listing pages through GovInfo's results and keeps each issue's
 number, so a missing Record day shows as a gap in the numbers (missing_issues).
 
 Needs an api.data.gov key (CONGRESS_API_KEY, or GOVINFO_API_KEY): see http.py.
@@ -41,19 +41,32 @@ def strip_html(s: str) -> str:
 
 def issues(start: dt.date, end: dt.date) -> list[dict]:
     """Daily Record packages GovInfo lists as issued start..end (inclusive), oldest first:
-    {"date", "issue" (the Record's issue number, or None), "package_id", "last_modified"}."""
-    out, mark = [], "*"
+    {"date", "issue" (the Record's issue number, or None), "package_id", "last_modified"}.
+
+    GovInfo's /published/{start}/{end} leaves out packages issued on the end date (2026-12-01: /published/2026-11-27/
+    2026-11-27 lists nothing, 2026-11-27/2026-11-28 lists CREC-2026-11-27), so the request runs to the day after end
+    and dateIssued is checked here. Raises if the packages received fall short of the count GovInfo reports (a
+    truncated listing would otherwise look like days with no Record)."""
+    out, mark, count, received = [], "*", None, 0
     while mark:
-        d = http.get(f"{GOVINFO}/published/{start}/{end}",
+        d = http.get(f"{GOVINFO}/published/{start}/{end + dt.timedelta(days=1)}",
                      {"collection": "CREC", "pageSize": 100, "offsetMark": mark}, key="govinfo")
+        if count is None:
+            count = d.get("count")
+        received += len(d.get("packages") or [])
         for p in d.get("packages") or []:
-            if re.fullmatch(r"CREC-\d{4}-\d{2}-\d{2}", p.get("packageId") or ""):
+            if re.fullmatch(r"CREC-\d{4}-\d{2}-\d{2}", p.get("packageId") or "") \
+                    and start <= dt.date.fromisoformat(p["dateIssued"][:10]) <= end:
                 m = ISSUE.search(p.get("title") or "")
-                out.append({"date": dt.date.fromisoformat(p["dateIssued"]), "issue": int(m.group(1)) if m else None,
+                out.append({"date": dt.date.fromisoformat(p["dateIssued"][:10]),
+                            "issue": int(m.group(1)) if m else None,
                             "package_id": p["packageId"], "last_modified": p.get("lastModified")})
         nxt = d.get("nextPage")
         m = re.search(r"offsetMark=([^&]+)", nxt or "")
         mark = unquote(m.group(1)) if m else None
+    if not isinstance(count, int) or received < count:
+        raise RuntimeError(f"GovInfo CREC published {start}..{end}: received {received} packages, "
+                           f"GovInfo reports {count}")
     return sorted(out, key=lambda x: x["date"])
 
 
@@ -145,6 +158,8 @@ def hits(text: str, patterns: list[re.Pattern]) -> list[tuple[int, int, str]]:
 # Surnames are in capitals, but a short mixed-case prefix stays: McCLAIN DELANEY, DeLAURO, LaHOOD, DesJARLAIS
 _SURNAME = r"(?:[A-Z][a-z]{0,2})?[A-Z][A-Z'\-]*"
 SPEAKER = re.compile(rf"(?m)^  (Mr|Ms|Mrs|Miss)\. ({_SURNAME}(?: {_SURNAME})*)(?: of ([A-Z][a-zA-Z ]+?))?\. ")
+# a member named anywhere in the text ("By Mr. RISCH"), not only at the start of remarks
+MEMBER_NAME = re.compile(rf"\b(?:Mr|Ms|Mrs|Miss)\. ({_SURNAME}(?: {_SURNAME})*(?: of [A-Z][a-zA-Z ]+?)?)(?=[.,:;)\s])")
 BREAK = re.compile(r"(?m)^\s*_{5,}\s*$|^\s*SA \d+\. ")
 # The chair speaking ends a member's remarks: "  The PRESIDING OFFICER. The clerk will report the bill by title."
 CHAIR = re.compile(r"(?m)^  The (?:PRESIDING|SPEAKER|ACTING|Acting|CHAIR)")
@@ -154,33 +169,51 @@ def speaker_at(granule: dict, pos: int) -> tuple[dict | None, bool]:
     """The member whose remarks contain position pos, and whether the text there is indented as
     material printed in the Record (letters, articles, bill text) rather than spoken.
 
-    Only the nearest speaker marker before pos counts, and only if no section break and no line of the chair
-    ("The PRESIDING OFFICER.", "The SPEAKER pro tempore.") lies between and exactly one member GovInfo lists for the
-    granule has that parsed name. Otherwise (None, ...). The chair check after a marker is not in congress-ai-weekly's
-    copy: without it, "The bill (S. 3923), as amended, was ordered to be engrossed" after the chair's "The clerk will
-    report the bill" counted as the senator's remarks (Record of November 10, 2026)."""
+    The one copy, with every guard (2026-12-05: congress-ai-weekly's copy lacked the chair check, this module's lacked
+    the other two):
+    - Only the nearest speaker marker before pos counts, and only if no section break and no line of the chair
+      ("The PRESIDING OFFICER.", "The SPEAKER pro tempore.") lies between, and exactly one member GovInfo lists for
+      the granule has that parsed name. Otherwise (None, ...). Without the chair check, "The bill (S. 3923), as
+      amended, was ordered to be engrossed" after the chair's "The clerk will report the bill" counted as the
+      senator's remarks (Record of November 10, 2026).
+    - With no marker before pos (a section continued from an earlier one): the section's one listed speaking member,
+      if no break or chair line comes first and the text names no other member (Nov 18, 2026: "Executive Reports of
+      Committees" lists Sen. Cruz as its only speaker but holds reports "By Mr. RISCH", "By Mr. CASSIDY").
+    - Several speaking members listed and the text before the first marker goes on from the section before, whose
+      speaker is listed here too: granule["previous_speaker"] (set by the caller's link_continuations), for that
+      text only."""
     text = granule["text"]
     marks = [m for m in SPEAKER.finditer(text, 0, pos)]
     if not marks:
-        # A section continued from an earlier one has no marker of its own. Attribute only if GovInfo lists
-        # exactly one speaking member and no break comes first.
         speaking = {m["bioguide"]: m for m in granule.get("members") or [] if m.get("role") == "SPEAKING"}
-        if len(speaking) != 1 or BREAK.search(text, 0, pos) or CHAIR.search(text, 0, pos):
+        if BREAK.search(text, 0, pos) or CHAIR.search(text, 0, pos):
+            return None, False
+        prev = (granule.get("previous_speaker") or {}).get("bioguide")
+        if len(speaking) != 1 and prev in speaking and not MEMBER_NAME.search(text, 0, pos):
+            return speaking[prev], _indented(text, pos)
+        if len(speaking) != 1:
             return None, False
         found = list(speaking.values())
+        own = (found[0].get("parsed") or "").split(". ", 1)[-1]
+        if any(n != own for n in MEMBER_NAME.findall(text)):
+            return None, False
     else:
         mk = marks[-1]
-        if BREAK.search(text, mk.end(), pos) or CHAIR.search(text, mk.end(), pos):   # CHAIR: not in the copy
+        if BREAK.search(text, mk.end(), pos) or CHAIR.search(text, mk.end(), pos):
             return None, False
         parsed = f"{mk.group(1)}. {mk.group(2)}" + (f" of {mk.group(3)}" if mk.group(3) else "")
         found = [m for m in granule.get("members") or [] if (m.get("parsed") or "") == parsed]
         if len({m["bioguide"] for m in found}) != 1:
             return None, False
+    return found[0], _indented(text, pos)
+
+
+def _indented(text: str, pos: int) -> bool:
+    """The line holding pos is indented as material printed in the Record (letters, articles, bill text)."""
     line_start = text.rfind("\n", 0, pos) + 1
     line_end = text.find("\n", pos)
     line = text[line_start:line_end if line_end >= 0 else len(text)]
-    indent = len(line) - len(line.lstrip(" "))
-    return found[0], indent >= 5
+    return len(line) - len(line.lstrip(" ")) >= 5
 
 
 STATE_CODES = {"Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR", "California": "CA", "Colorado": "CO",
