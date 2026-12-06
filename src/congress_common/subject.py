@@ -441,8 +441,8 @@ def write(name: str, top: str | None, *, use_model: bool = True, ask_fn=None,
     """(the subject, a record of how it was written for the run's JSON). ``top``: the top item's plain text as the
     email shows it, or None for an edition with no top item. ``ask_fn(name, top, max_chars)`` -> (options, usd)
     replaces the model call (tests); with use_model False no call is made and the fallback is used.
-    ``llm``: the run's topic_mail.LLMCheck. A call that raises is recorded there (llm.failed("subject", exc)), which
-    holds a send; the subject still falls back to the top item's words, for drafts. Options the checks turn down are
+    ``llm``: the run's topic_mail.LLMCheck. A call that raises (after its retries) is an API failure, recorded there with llm.failed("subject", exc), which
+    holds a send (as does any failed model call, subject or item); the subject still falls back to the top item's words, for drafts. Options the checks turn down are
     not a failure."""
     if not top or not top.strip():
         return compose(name, None), {"top": None, "how": "no top item: the name alone"}

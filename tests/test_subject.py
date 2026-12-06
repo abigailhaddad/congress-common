@@ -404,3 +404,20 @@ def test_a_retry_that_repeats_a_name_not_in_the_top_item_still_falls_back():
     subj, rec = S.write("Privacy Act in the Federal Register", OSHRC,
                         ask_fn=lambda n, t, m: (["OSHA panel proposes email Privacy Act requests"], 0.001))
     assert rec["how"].startswith("fallback") and len(rec["turned_down"]) == 2
+
+
+def test_failed_subject_call_holds_even_with_no_item_failures(monkeypatch):
+    """topic-mail 0.6.0: an API failure holds no matter how many items were read fine; item failures alone don't."""
+    from topic_mail import LLMCheck
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+
+    def boom(name, top, max_chars):
+        raise RuntimeError("credit balance too low")
+    llm = LLMCheck()
+    llm.items(10)
+    S.write("Permitting reform in Congress", BAAJA, ask_fn=boom, llm=llm)
+    assert llm.problems and llm.failures
+    llm = LLMCheck()
+    llm.items(10)
+    llm.item_failed("one document", "would not fetch")
+    assert llm.problems == [] and llm.notes
