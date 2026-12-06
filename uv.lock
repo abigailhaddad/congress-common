@@ -187,7 +187,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "requests", specifier = ">=2.31" },
-    { name = "topic-mail", marker = "extra == 'test'", git = "https://github.com/abigailhaddad/topic-mail?rev=7c65d3f" },
+    { name = "topic-mail", marker = "extra == 'test'", git = "https://github.com/abigailhaddad/topic-mail?rev=8d24c394a3452ce4b65a9f5e5da492d1d0c4ae3e" },
 ]
 provides-extras = ["test"]
 
@@ -342,8 +342,8 @@ wheels = [
 
 [[package]]
 name = "topic-mail"
-version = "0.3.0"
-source = { git = "https://github.com/abigailhaddad/topic-mail?rev=7c65d3f#7c65d3f1c9b25b140b2490a945640b1497d803ae" }
+version = "0.6.0"
+source = { git = "https://github.com/abigailhaddad/topic-mail?rev=8d24c394a3452ce4b65a9f5e5da492d1d0c4ae3e#8d24c394a3452ce4b65a9f5e5da492d1d0c4ae3e" }
 dependencies = [
     { name = "pyyaml" },
     { name = "requests" },

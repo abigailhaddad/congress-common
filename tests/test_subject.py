@@ -214,6 +214,27 @@ def test_write_falls_back_when_nothing_passes_or_the_call_fails():
     assert subj.endswith(S.fallback(BAAJA)) and rec["error"] == "no model call"
 
 
+def test_write_records_calls_in_the_runs_llmcheck(monkeypatch):
+    """A failed call is recorded (it holds a send); options the checks turn down are not a failure; no call, no record."""
+    from topic_mail import LLMCheck
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+
+    def boom(name, top, max_chars):
+        raise RuntimeError("overloaded")
+    llm = LLMCheck()
+    subj, rec = S.write("Permitting reform in Congress", BAAJA, ask_fn=boom, llm=llm)
+    assert subj.endswith(S.fallback(BAAJA))       # the draft still gets a subject
+    assert llm.failures == ["subject: RuntimeError: overloaded"] and llm.problems
+
+    llm = LLMCheck()
+    S.write("Permitting reform in Congress", BAAJA, ask_fn=lambda n, t, m: (["Senate enacts H.R. 2347"], 0), llm=llm)
+    assert llm.problems == [] and llm.calls == 2   # turned down, retried, turned down: fallback, no failure
+
+    llm = LLMCheck()
+    S.write("Permitting reform in Congress", BAAJA, use_model=False, llm=llm)
+    assert llm.problems == [] and llm.calls == 0
+
+
 def test_write_no_top_item_is_the_name_alone():
     def never(*a):
         raise AssertionError("no call without a top item")
@@ -383,3 +404,38 @@ def test_a_retry_that_repeats_a_name_not_in_the_top_item_still_falls_back():
     subj, rec = S.write("Privacy Act in the Federal Register", OSHRC,
                         ask_fn=lambda n, t, m: (["OSHA panel proposes email Privacy Act requests"], 0.001))
     assert rec["how"].startswith("fallback") and len(rec["turned_down"]) == 2
+
+
+def test_failed_subject_call_holds_even_with_no_item_failures(monkeypatch):
+    """topic-mail 0.6.0: an API failure holds no matter how many items were read fine; item failures alone don't."""
+    from topic_mail import LLMCheck
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+
+    def boom(name, top, max_chars):
+        raise RuntimeError("credit balance too low")
+    llm = LLMCheck()
+    llm.items(10)
+    S.write("Permitting reform in Congress", BAAJA, ask_fn=boom, llm=llm)
+    assert llm.problems and llm.failures
+    llm = LLMCheck()
+    llm.items(10)
+    llm.item_failed("one document", "would not fetch")
+    assert llm.problems == [] and llm.notes
+
+
+def test_ask_builds_its_client_through_topic_mail_anthropic_client(monkeypatch):
+    """With no client passed, ask() uses topic_mail.anthropic_client (long retry schedule), not anthropic.Anthropic."""
+    import topic_mail
+    built = []
+
+    class Msgs:
+        def create(self, **kw):
+            from types import SimpleNamespace as N
+            return N(content=[N(type="tool_use", input={"options": ["Option one"]})], usage=N(input_tokens=1, output_tokens=1))
+
+    class Client:
+        messages = Msgs()
+
+    monkeypatch.setattr(topic_mail, "anthropic_client", lambda **kw: built.append(kw) or Client())
+    opts, _ = S.ask("AI news in Congress", AWARE)
+    assert built == [{}] and opts == ["Option one"]
