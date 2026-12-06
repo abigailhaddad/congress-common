@@ -21,7 +21,7 @@ Each pins it by commit.
   readable name and a short version of the edition's top item. One cheap model call sees the top item's text only and
   writes three options; the first that fits and passes the checks is used (its numbers, dollar figures and names are
   in the top item; "would" and "plans to" are kept; no "law", "passes" or "signed" the top item does not say; no
-  date), otherwise the top item's own words (no ellipsis, no agency frame; a bill's number and what happened, or the number alone). No top item: the name alone. Also used by
+  date), otherwise the top item's own words (no ellipsis, no agency frame; a bill's number and what happened, or the number alone). No top item: the name alone. Pass the run's `topic_mail.LLMCheck` as `write(..., llm=llm)`: a call that fails is recorded there, which holds a send (the fallback subject is still used for the draft). Also used by
   [federal-register](https://github.com/abigailhaddad/federal-register).
 - `markdown.py`, `congress.py`, `http.py`: Markdown escaping, Congress.gov and House floor fetchers.
 - `text.yaml` (read by `text.py`): every word this package writes into the emails: the action lines and Coming up.

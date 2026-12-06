@@ -214,6 +214,27 @@ def test_write_falls_back_when_nothing_passes_or_the_call_fails():
     assert subj.endswith(S.fallback(BAAJA)) and rec["error"] == "no model call"
 
 
+def test_write_records_calls_in_the_runs_llmcheck(monkeypatch):
+    """A failed call is recorded (it holds a send); options the checks turn down are not a failure; no call, no record."""
+    from topic_mail import LLMCheck
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+
+    def boom(name, top, max_chars):
+        raise RuntimeError("overloaded")
+    llm = LLMCheck()
+    subj, rec = S.write("Permitting reform in Congress", BAAJA, ask_fn=boom, llm=llm)
+    assert subj.endswith(S.fallback(BAAJA))       # the draft still gets a subject
+    assert llm.failures == ["subject: RuntimeError: overloaded"] and llm.problems
+
+    llm = LLMCheck()
+    S.write("Permitting reform in Congress", BAAJA, ask_fn=lambda n, t, m: (["Senate enacts H.R. 2347"], 0), llm=llm)
+    assert llm.problems == [] and llm.calls == 2   # turned down, retried, turned down: fallback, no failure
+
+    llm = LLMCheck()
+    S.write("Permitting reform in Congress", BAAJA, use_model=False, llm=llm)
+    assert llm.problems == [] and llm.calls == 0
+
+
 def test_write_no_top_item_is_the_name_alone():
     def never(*a):
         raise AssertionError("no call without a top item")

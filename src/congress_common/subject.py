@@ -13,7 +13,8 @@ headline (2026-12-01; no dates in any subject). Model, prompt, lengths and word 
   needs_support words when the top item does not use them; "would require" (or "plans to", "proposes to", ...)
   turned into "requires"; a month and day, a weekday, "week of", hype, "?" or "!"; an emoji;
 - choose: the first option with no problems, and the ones turned down with why;
-- fallback: when no option passes or the call fails, the top item's own words: no date, no ellipsis, no agency frame;
+- fallback: when no option passes or the call fails, the top item's own words: no date, no ellipsis, no agency frame
+  (a call that fails is recorded in the run's topic_mail.LLMCheck when write() is given one, and that holds a send);
 - compose: "<name>: <written>", or the name alone when the edition has no top item.
 
 Ported from federal-ja-documents (src/federal_ja/digest: model.subject_options, verify.choose_subject,
@@ -436,10 +437,13 @@ def retry_note(turned_down: list[dict]) -> str:
 
 
 def write(name: str, top: str | None, *, use_model: bool = True, ask_fn=None,
-          max_chars: int = MAX_CHARS) -> tuple[str, dict]:
+          max_chars: int = MAX_CHARS, llm=None) -> tuple[str, dict]:
     """(the subject, a record of how it was written for the run's JSON). ``top``: the top item's plain text as the
     email shows it, or None for an edition with no top item. ``ask_fn(name, top, max_chars)`` -> (options, usd)
-    replaces the model call (tests); with use_model False no call is made and the fallback is used."""
+    replaces the model call (tests); with use_model False no call is made and the fallback is used.
+    ``llm``: the run's topic_mail.LLMCheck. A call that raises is recorded there (llm.failed("subject", exc)), which
+    holds a send; the subject still falls back to the top item's words, for drafts. Options the checks turn down are
+    not a failure."""
     if not top or not top.strip():
         return compose(name, None), {"top": None, "how": "no top item: the name alone"}
     rec: dict = {"top": norm(top), "options": [], "turned_down": [], "usd": 0.0}
@@ -448,6 +452,8 @@ def write(name: str, top: str | None, *, use_model: bool = True, ask_fn=None,
         try:
             call = ask_fn or (lambda n, t, m: ask(n, t, max_chars=m))
             opts, usd = call(name, top, max_chars)
+            if llm is not None:
+                llm.ok()
             rec["options"], rec["usd"] = opts, round(usd, 6)
             written, rec["turned_down"] = choose(opts, top, max_chars)
             if not written and rec["turned_down"]:
@@ -455,11 +461,15 @@ def write(name: str, top: str | None, *, use_model: bool = True, ask_fn=None,
                 # the Occupational Safety and Health Review Commission and the subject fell back to the document's
                 # title); the new options are checked against the top item itself, never against this note
                 opts2, usd2 = call(name, top + "\n\n" + retry_note(rec["turned_down"]), max_chars)
+                if llm is not None:
+                    llm.ok()
                 rec["retry_options"], rec["usd"] = opts2, round(usd + usd2, 6)
                 written, more = choose(opts2, top, max_chars)
                 rec["turned_down"] += more
-        except Exception as exc:  # noqa: BLE001 - any failure falls back to the top item's own words
+        except Exception as exc:  # noqa: BLE001 - falls back to the top item's own words; llm records it (holds a send)
             rec["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+            if llm is not None:
+                llm.failed("subject", exc)
     else:
         rec["error"] = "no model call"
     if written:
