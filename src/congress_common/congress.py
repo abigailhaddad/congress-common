@@ -50,6 +50,9 @@ def _paged(url: str, params: dict, field: str) -> list[dict]:
         rows = d.get(field) or []
         out += rows
         if not rows or not (d.get("pagination") or {}).get("next"):
+            count = (d.get("pagination") or {}).get("count")
+            if isinstance(count, int) and len(out) < count:   # a short read would look like fewer actions or meetings
+                raise RuntimeError(f"{url}: received {len(out)} {field}, the API reports {count}")
             return out
         offset += len(rows)
 
