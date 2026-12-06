@@ -414,8 +414,8 @@ def cost(usage) -> float:
 def ask(name: str, top: str, client=None, max_chars: int = MAX_CHARS) -> tuple[list[str], float]:
     """One call (subject.yaml model): (up to three options without the prefix, cost in USD)."""
     if client is None:
-        import anthropic  # the repos that use this module install it; congress-common itself does not need it
-        client = anthropic.Anthropic()
+        from topic_mail import anthropic_client  # the repos that use this module install topic-mail; congress-common itself does not need it
+        client = anthropic_client()
     r = client.messages.create(
         model=CONFIG["model"], max_tokens=int(CONFIG["max_tokens"]),
         tools=[{"name": TOOL, "description": "Record the subject options, longest first.", "input_schema": SCHEMA}],

@@ -421,3 +421,21 @@ def test_failed_subject_call_holds_even_with_no_item_failures(monkeypatch):
     llm.items(10)
     llm.item_failed("one document", "would not fetch")
     assert llm.problems == [] and llm.notes
+
+
+def test_ask_builds_its_client_through_topic_mail_anthropic_client(monkeypatch):
+    """With no client passed, ask() uses topic_mail.anthropic_client (long retry schedule), not anthropic.Anthropic."""
+    import topic_mail
+    built = []
+
+    class Msgs:
+        def create(self, **kw):
+            from types import SimpleNamespace as N
+            return N(content=[N(type="tool_use", input={"options": ["Option one"]})], usage=N(input_tokens=1, output_tokens=1))
+
+    class Client:
+        messages = Msgs()
+
+    monkeypatch.setattr(topic_mail, "anthropic_client", lambda **kw: built.append(kw) or Client())
+    opts, _ = S.ask("AI news in Congress", AWARE)
+    assert built == [{}] and opts == ["Option one"]

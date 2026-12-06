@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = ["requests>=2.31", "pyyaml>=6"]
 
 [project.optional-dependencies]
-test = ["pytest>=8", "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@d4556fd10caed3981a26777a7c57f3b7b53f206c"]   # topic_mail.checks in tests/test_text.py, LLMCheck in tests/test_subject.py
+test = ["pytest>=8", "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@c1739284af1db0e6f294abcb4ccbb0ddb01504a5"]   # topic_mail.checks in tests/test_text.py, LLMCheck in tests/test_subject.py
 
 [build-system]
 requires = ["hatchling"]
