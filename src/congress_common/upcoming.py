@@ -171,14 +171,29 @@ def meeting_link_text(m: dict) -> str:
     return f"{ch} {meeting_kind(m)}".strip()
 
 
+def _meeting_key(title) -> str:
+    """A hearing title for comparison: case, quote marks (Congress.gov gives the same title with straight quotes on
+    one event and curly on its twin), punctuation and spacing don't count."""
+    t = " ".join(str(title or "").split()).lower()
+    return " ".join(re.sub(r"[^a-z0-9 ]+", "", t.replace("’", "").replace("‘", "").replace("'", "")).split())
+
+
+_OFF = {"canceled", "cancelled", "postponed"}
+
+
 def dedupe_joint(items: list[dict]) -> list[dict]:
-    """A joint hearing is listed once per committee; keep one, naming it a joint hearing."""
+    """A joint hearing is listed once per committee; keep one, naming it a joint hearing. Congress.gov also lists one
+    hearing under two event ids, one of them canceled: the canceled twin is left out when a live one is there."""
+    live = {(x.get("date"), _meeting_key(x.get("title"))) for x in items
+            if x["kind"] == "meeting" and str(x.get("status") or "").lower() not in _OFF}
     seen, out = {}, []
     for x in items:
         if x["kind"] != "meeting":
             out.append(x)
             continue
-        k = (x.get("date"), " ".join((x.get("title") or "").lower().split()))
+        k = (x.get("date"), _meeting_key(x.get("title")))
+        if str(x.get("status") or "").lower() in _OFF and k in live:
+            continue
         if k in seen:
             seen[k]["joint"] = True
             continue
