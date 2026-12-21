@@ -41,12 +41,12 @@ DROP = re.compile(
     r"|^amendment|^s\.?amdt|^h\.?amdt|\bamendment (?:sa|no\.)\s*\d|^committee consideration and mark-?up session held"
     r"|^subcommittee consideration|^forwarded by subcommittee|^referred to the subcommittee|^sponsor introductory remarks"
     r"|^submitted in the (?:house|senate)"
-    r"|^motion by senator .* fell|^motion to (?:table|commit) .*(?:fell|withdrawn)|^subcommittee on .* discharged"
+    r"|^motion by senator .* fell|^motion by senator .* to reconsider|^motion to (?:table|commit) .*(?:fell|withdrawn)|^subcommittee on .* discharged"
     r"|^(?:mr|ms|mrs)\.\s", re.I)
 
 # Never shown at all, not even as Congress.gov wrote it (dropped()): bookkeeping that follows a real action
 QUIET = re.compile(r"^(?:Message on (?:Senate|House) action sent|Held at the desk|Motion to reconsider laid on the table|"
-                   r"Motion by Senator .* fell|Motion to (?:table|commit) .*(?:fell|withdrawn)|"
+                   r"Motion by Senator .* fell|Motion by Senator .* to reconsider|Motion to (?:table|commit) .*(?:fell|withdrawn)|"
                    r"Subcommittee on .* Discharged|Mr\.|Ms\.|Mrs\.|DEBATE -|Considered under suspension|Committee Consideration "
                    r"and Mark-up Session Held|Measure laid before Senate|POSTPONED PROCEEDINGS -|At the conclusion of debate,.*\bpostponed\b)", re.I)
 
@@ -144,6 +144,11 @@ def plain(a: dict, bill_type: str = "") -> tuple[int, str] | None:
     if prefixed:
         return 6, T["passed"].format(chamber=prefixed.group(1).title(), changes="", vote=_vote(body))
     # procedure that still says something: kept apart (significance 0)
+    # "not invoked" first: the invoked rule's [^.]* also matches "... not invoked", and H.R. 2913's failed 45-50 vote
+    # (Dec 9, 2026) read "Senate voted 45-50 to end debate" in the nuclear email
+    if re.match(r"Cloture on the (?:measure|bill|motion to proceed\S*)[^.]* not invoked in Senate", t, re.I):
+        v = re.search(r"(\d+)\s*-\s*(\d+)", t)
+        return 0, T["cloture_failed_vote"].format(yeas=v.group(1), nays=v.group(2)) if v else T["cloture_failed"]
     if m := re.match(r"Cloture on the (?:measure|bill|motion to proceed\S*)[^.]* invoked in Senate", t, re.I):
         v = re.search(r"(\d+)\s*-\s*(\d+)", t)
         return 0, T["cloture_vote"].format(yeas=v.group(1), nays=v.group(2)) if v else T["cloture"]
@@ -246,7 +251,10 @@ def lines(actions: list[dict], bill_type: str = "") -> list[tuple[str, str]]:
     if not merged:
         if not actions:
             return []
-        last = max(actions, key=lambda a: (a.get("date") or "", a.get("text") or ""))
+        # the latest action that is not bookkeeping (QUIET): H.R. 2913's motion to reconsider (Dec 9, 2026) sorted after
+        # the failed cloture vote it follows and was shown as Congress.gov wrote it
+        shown = [a for a in actions if not dropped(a)] or actions
+        last = max(shown, key=lambda a: (a.get("date") or "", a.get("text") or ""))
         p = plain(last, bill_type)
         t = p[1] if p else raw_line(last)
         return [(str(last.get("date") or "")[:10], t)] if t else []

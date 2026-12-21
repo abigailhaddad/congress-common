@@ -11,6 +11,8 @@ actions:
   with_changes: " with changes"            # after "Passed the Senate"; also replaces "with an amendment in the nature of a substitute" in raw lines
   cloture_vote: "Senate voted {yeas}–{nays} to end debate"
   cloture: Senate voted to end debate
+  cloture_failed_vote: "Senate vote to end debate failed, {yeas}–{nays}"   # "Cloture ... not invoked"
+  cloture_failed: Senate vote to end debate failed
   calendar: Placed on the calendar
   debated: Debated in the Senate
   motion_to_proceed: Senate moved to take up the bill
