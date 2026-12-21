@@ -131,3 +131,19 @@ def test_dec_1_2026_floor_lines():
         assert actions.dropped({"text": t}), t
     assert p("Rules Committee Resolution H. Res. 1679 Reported to House. Rule provides for consideration of H.R. 11142, "
              "H.R. 3495 and H.R. 5267.")[1] == "House Rules Committee set the terms for floor debate (H. Res. 1679)"
+
+
+def test_failed_cloture_says_it_failed_and_reconsider_motion_is_dropped():
+    """H.R. 2913, Dec 9, 2026: the nuclear email read "Senate voted 45–50 to end debate" for a vote that failed, then
+    printed "Motion by Senator Thune to reconsider the vote by which cloture ... was not invoked" as Congress.gov wrote it."""
+    p = lambda t: (actions.plain({"text": t}) or (None, None))[1]  # noqa: E731
+    failed = "Cloture on the motion to proceed to the measure not invoked in Senate by Yea-Nay Vote. 45 - 50. Record Vote Number: 300. (CR S6089)"
+    assert p(failed) == "Senate vote to end debate failed, 45–50"
+    assert "voted 45–50 to end debate" not in (p(failed) or "")
+    assert p("Cloture on the motion to proceed to the measure invoked in Senate by Yea-Nay Vote. 65 - 31.") == "Senate voted 65–31 to end debate"
+    reconsider = ("Motion by Senator Thune to reconsider the vote by which cloture on the motion to proceed to the measure was "
+                  "not invoked (Record Vote No. 300) entered in Senate. (CR S6089-6090)")
+    assert p(reconsider) is None
+    assert actions.dropped({"text": reconsider})
+    lines = actions.lines([{"date": "2026-12-09", "text": reconsider}, {"date": "2026-12-09", "text": failed}], "hr")
+    assert lines == [("2026-12-09", "Senate vote to end debate failed, 45–50")], lines
