@@ -29,6 +29,14 @@ def congress_for(d: dt.date) -> int:
     return c
 
 
+def congresses_for(start: dt.date, end: dt.date) -> list[int]:
+    """The Congresses whose bills can have news from start through end, oldest first: both in the week a new one begins,
+    and the one that just ended for the four weeks after, while its last bills are signed (48 of the 118th's laws have a
+    latest action of Jan 4, 2025, the 119th's second day). Asking only for the Congress sitting on the week's last day
+    would have left every signing of Dec 28, 2026 - Jan 2, 2027 out of the Jan 6 emails."""
+    return list(range(congress_for(start - dt.timedelta(days=28)), congress_for(end) + 1))
+
+
 def bill_key(congress, btype, number) -> str:
     return f"{int(congress)}-{str(btype).lower()}-{int(number)}"
 

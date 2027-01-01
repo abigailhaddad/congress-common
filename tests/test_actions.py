@@ -147,3 +147,37 @@ def test_failed_cloture_says_it_failed_and_reconsider_motion_is_dropped():
     assert actions.dropped({"text": reconsider})
     lines = actions.lines([{"date": "2026-12-09", "text": reconsider}, {"date": "2026-12-09", "text": failed}], "hr")
     assert lines == [("2026-12-09", "Senate vote to end debate failed, 45–50")], lines
+
+
+RECONSIDER_S4784 = ("Motion by Senator Thune to reconsider the vote (Record Vote No. 195) by which cloture was not invoked on the "
+                    "motion to proceed to the measure agreed to in Senate by Voice Vote.")
+
+
+def test_a_week_of_nothing_but_bookkeeping_gives_no_line():
+    """S. 4784, Dec 20, 2026: its only action of the week was a motion to reconsider, and both tracker emails of Dec 23
+    printed it as Congress.gov wrote it. A lone formal notice still gets its plain line (H.R. 2347, Nov 24, 2026)."""
+    assert actions.lines([{"date": "2026-12-20", "text": RECONSIDER_S4784}], "s") == []
+    notice = [{"date": "2026-11-24", "text": "Message on Senate action sent to the House."}]
+    assert actions.lines(notice, "hr") == [("2026-11-24", "Senate formally notified the House of its action on the bill")]
+
+
+def test_one_chamber_taking_up_the_others_changes_is_plain():
+    """H.R. 2290 and H.R. 6703, Dec 14-20, 2026, as Congress.gov wrote them. "Resolving differences -- House actions: ..."
+    went out word for word in the workforce email of Dec 23."""
+    p = lambda t: actions.plain({"text": t}, "hr")[1]  # noqa: E731
+    back = "House agreed to Senate amendments with amendments pursuant to H. Res. 1697"
+    assert p("Resolving differences -- House actions: " + back) == p(back + " (consideration: CR H7072-7113, H7146; text: CR H7072-7108)") \
+        == "House accepted the Senate's changes and added its own"
+    assert p("Resolving differences -- Senate actions: Senate agreed to the House amendments to Senate amendment to H.R. 6703 by "
+             "Unanimous Consent.") == "Senate accepted the House's changes by unanimous consent"
+    assert p("Senate agreed to the House amendments to Senate amendments 1 and 3 to H.R. 2290 by Voice Vote.") \
+        == "Senate accepted the House's changes by voice vote"
+    assert actions.rank(back) < actions.rank("Senate agreed to the House amendment to S. 4631 by Unanimous Consent.") \
+        < actions.rank("Presented to President.")
+
+
+def test_a_defeat_outranks_the_steps_before_the_vote_but_not_passage():
+    lost = ("Failed of passage/not agreed to in House On motion to suspend the rules and pass the bill Failed by the Yeas and Nays: "
+            "(2/3 required): 205 - 216 (Roll no. 366).")
+    won = "Passed/agreed to in House: On motion to suspend the rules and pass the bill Agreed to by voice vote."
+    assert actions.rank("DEBATE - The House resumed debate on H.R. 11244.") < actions.rank(lost) < actions.rank(won)
