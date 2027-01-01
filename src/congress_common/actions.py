@@ -54,6 +54,9 @@ QUIET = re.compile(r"^(?:Message on (?:Senate|House) action sent|Held at the des
 RANKS = [
     (100, re.compile(r"Became Public Law", re.I)),
     (95, re.compile(r"Signed by President", re.I)),
+    # a bill voted down: below passage, above everything before the vote. With no rank of its own, H.R. 11244's Dec 16,
+    # 2026 defeat (205-216) was left out of three emails that said only that its floor debate had been set
+    (89, re.compile(r"^Failed of passage/not agreed to in ", re.I)),
     (92, re.compile(r"Presented to President|Cleared for White House", re.I)),
     (90, re.compile(r"^(?:Passed|On passage Passed)|Passed (?:the )?(?:House|Senate)|Passed/agreed to in|"
                     r"Resolution agreed to in|On motion to suspend the rules and pass the bill.*Agreed to", re.I)),
@@ -61,6 +64,10 @@ RANKS = [
     # agree to the Senate amendment Agreed to by the Yeas and Nays: 249 - 176"); ranked like passage, not as nothing
     (90, re.compile(r"\bagree to the (?:Senate|House) amendment(?! with)[^.]*\bAgreed to|"
                     r"\bconcurred in the (?:House|Senate) amendment(?! with an amendment)", re.I)),
+    # the same, without a roll call: "Senate agreed to the House amendments to Senate amendments 1 and 3 to H.R. 2290 by
+    # Voice Vote" (Dec 20, 2026) cleared the bill, so it outranks the passage it follows (H.R. 6703, Dec 15-17, 2026); "House agreed to Senate amendments with amendments" sends it back
+    (91, re.compile(r"\b(?:House|Senate) agreed to (?:the )?(?:House|Senate) amendments?\b(?! with\b)", re.I)),
+    (85, re.compile(r"\b(?:House|Senate) agreed to (?:the )?(?:House|Senate) amendments? with\b", re.I)),
     (72, re.compile(r"Reported (?:by|with|without|to|\(Amended\))|Ordered to be Reported|ordered to be reported", re.I)),
     (68, re.compile(r"Mark-?up Session Held", re.I)),
     (58, re.compile(r"^Cloture .*invoked|^Motion to proceed .*agreed to", re.I)),
@@ -179,6 +186,12 @@ def plain(a: dict, bill_type: str = "") -> tuple[int, str] | None:
         return 6, T["house_concurs"] + _vote(t)
     if re.search(r"concurred in the House amendment", t, re.I) and not re.search(r"with an amendment", t, re.I):
         return 6, T["senate_concurs"] + _vote(t)
+    # one chamber taking up the other's changes: "Resolving differences -- House actions: House agreed to Senate amendments
+    # with amendments pursuant to H. Res. 1697" went out as Congress.gov wrote it (workforce, Dec 14 week, 2026)
+    if m := re.match(r"(?:Resolving differences -- (?:House|Senate) actions: )?(House|Senate) agreed to (?:the )?"
+                     r"(House|Senate) amendments?\b( with\b)?", t, re.I):
+        line = T["concurs_changes"] if m.group(3) else T["concurs"]
+        return 6, line.format(chamber=m.group(1).title(), other=m.group(2).title()) + _vote(t)
     ch = _chamber(a, bill_type)
     if re.search(r"ordered to be reported", t, re.I):
         changes = T["approved_changes"] if re.search(r"\bwith (?:an )?amendments?\b", t, re.I) else ""   # not "without amendment"
@@ -224,7 +237,9 @@ def raw_line(a: dict) -> str:
 
 def lines(actions: list[dict], bill_type: str = "") -> list[tuple[str, str]]:
     """[(date, plain line)] for one bill's actions, deduplicated, at most MAX_LINES, in date order. A bill whose
-    actions are all procedure gets one line: its latest action."""
+    actions are all procedure gets one line: its latest action. When every one of them is bookkeeping (QUIET) there is
+    nothing to say, and no line: S. 4784's only action in the week of Dec 14, 2026 was a motion to reconsider a failed
+    vote, and it went out word for word."""
     seen, out = set(), []                     # (significance, date, line)
     for a in sorted(actions, key=lambda a: (a.get("date") or "", a.get("text") or "")):
         p = plain(a, bill_type)
@@ -253,7 +268,9 @@ def lines(actions: list[dict], bill_type: str = "") -> list[tuple[str, str]]:
             return []
         # the latest action that is not bookkeeping (QUIET): H.R. 2913's motion to reconsider (Dec 9, 2026) sorted after
         # the failed cloture vote it follows and was shown as Congress.gov wrote it
-        shown = [a for a in actions if not dropped(a)] or actions
+        shown = [a for a in actions if not dropped(a)] or [a for a in actions if plain(a, bill_type)]
+        if not shown:
+            return []
         last = max(shown, key=lambda a: (a.get("date") or "", a.get("text") or ""))
         p = plain(last, bill_type)
         t = p[1] if p else raw_line(last)

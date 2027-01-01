@@ -337,3 +337,32 @@ def test_floor_line_title_with_one_side_missing():
     assert upcoming.floor_line_title("", "Stop Insider Trading Act") == "Stop Insider Trading Act"
     assert upcoming.floor_line_title("Stop Insider Trading Act", "") == "Stop Insider Trading Act"
     assert upcoming.floor_line_title(None, None) == ""
+
+
+def test_an_act_added_to_a_bill_that_kept_its_name_is_named_too():
+    """H.R. 2290, Congress.gov's titles on Jan 1, 2027: one Dec 30 email called it the Pandemic and All-Hazards
+    Preparedness and Response Act, the other the World War II Women's Memorial Location Act."""
+    from congress_common import upcoming
+    ww2, pan, hc = ("World War II Women's Memorial Location Act", "Pandemic and All-Hazards Preparedness and Response Act of 2026",
+                    "Health Care Extenders and Improvement Act")
+    part = "Short Titles for portions of this bill from ENR (Enrolled) bill text"
+    rows = [{"title": pan, "type": part, "version": "ENR"}, {"title": ww2, "type": "Short Titles from ENR (Enrolled) bill text", "version": "ENR"},
+            {"title": hc, "type": part, "version": "ENR"},
+            {"title": pan, "type": "Short Title(s) from Engrossed Amendment House for portions of this bill", "version": "EAH"},
+            {"title": hc, "type": "Short Title(s) from Engrossed Amendment House for portions of this bill", "version": "EAH"},
+            {"title": ww2, "type": "Display Title", "version": None}, {"title": ww2, "type": "Short Title(s) as Introduced", "version": "IH"}]
+    both = f"{ww2} (now includes the {pan})"
+    for held in ("enr", "eah"):                 # the tracker held one text, the Congress emails the other
+        assert upcoming.title_for_text(ww2, rows, f"BILLS-119hr2290{held}") == both
+    assert upcoming.carries(both) and not upcoming.carries(ww2)
+    assert upcoming.title_for_text(ww2, rows, "BILLS-119hr2290ih") == ww2       # described from the memorial bill's text
+    # a bill amended under its own name carries nothing (H.R. 7613, the ROTOR Act)
+    rotor = [{"title": "ROTOR Act", "type": "Short Titles from ENR (Enrolled) bill text", "version": "ENR"},
+             {"title": "ROTOR Act", "type": "Short Title(s) from Engrossed Amendment Senate bill text", "version": "EAS"},
+             {"title": "ALERT Act", "type": "Short Title(s) as Introduced", "version": "IH"}]
+    assert upcoming.title_for_text("ROTOR Act", rotor, "BILLS-119hr7613enr") == "ROTOR Act"
+    # S. 4668: the amendment names only parts, so the bill keeps its name
+    sports = [{"title": "IGNITE HBCU Excellence Act", "type": "Short Title(s) from Engrossed Amendment House for portions of this bill", "version": "EAH"},
+              {"title": "Protect College Sports Act of 2026", "type": "Short Title(s) as Introduced", "version": "IS"}]
+    assert upcoming.title_for_text("Protect College Sports Act of 2026", sports, "BILLS-119s4668eah") \
+        == "Protect College Sports Act of 2026 (now includes the IGNITE HBCU Excellence Act)"

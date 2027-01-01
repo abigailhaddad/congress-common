@@ -24,6 +24,8 @@ actions:
   conference: "{chamber} approved the final House-Senate version"
   house_concurs: House accepted the Senate's changes
   senate_concurs: Senate accepted the House's changes
+  concurs: "{chamber} accepted the {other}'s changes"                          # "Senate agreed to the House amendments to Senate amendment to H.R. 6703"
+  concurs_changes: "{chamber} accepted the {other}'s changes and added its own"   # "House agreed to Senate amendments with amendments"
   rule_reported: "House Rules Committee set the terms for floor debate ({resolution})"   # "Rules Committee Resolution H. Res. N Reported to House"
   approved_by: "Approved by {committee}{changes}"
   approved: "Approved in committee{changes}"
@@ -66,6 +68,7 @@ upcoming:
   subcommittee: "subcommittee {kind}"
   floor_week: "Week of {date}"
   house_floor: House floor
+  carries: "{title} (now includes the {act})"   # an Act added to a bill that kept its own name (H.R. 2290)
   senate_changes: "Vote on the Senate's changes to {bill}"   # the schedule lists it as "Senate amendment to H.R. 2347"
   # the record in the full list
   record_source: "Queried live from Congress.gov committee meetings and the House floor schedule as of {stamp}{rechecked}."

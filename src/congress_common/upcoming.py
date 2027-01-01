@@ -357,6 +357,10 @@ def text_names(title: str, text: str) -> bool:
     return bool(k) and f" {k} " in f" {title_key(text[:TEXT_HEAD])} "
 
 
+def _names_bill(r: dict) -> bool:
+    return _is_short(r) and "portions" not in r["type"].lower()
+
+
 def title_for_text(display: str, rows: list[dict], package_id: str | None) -> str:
     """The title to show for a bill described from package_id's text: the display title when it is one of that
     version's titles (renamed_on_floor's match), else that version's first short title. Congress.gov's display title
@@ -367,7 +371,10 @@ def title_for_text(display: str, rows: list[dict], package_id: str | None) -> st
     to provide for reconciliation ...", H.R. 1, whose Senate text lists only a part's short title): it names no other
     bill. (Not checks.OFFICIAL_TITLE: "Supporting Early-childhood Educators' Deductions Act" starts like a
     resolution.) Of the 19,044 bills of the 119th Congress with dated text (GovInfo's BILLSTATUS, Dec 1, 2026), held
-    at their newest text, this changes two titles: S. 1318 and S. 1383."""
+    at their newest text, this changes two titles: S. 1318 and S. 1383.
+    A version that names only parts of the bill ("for portions of this bill") does not rename it: the display title stays,
+    with the added Act named after it (with_carried). S. 4668, the Protect College Sports Act, went out as the "IGNITE HBCU
+    Excellence Act", and H.R. 2290 under two names in two emails (Dec 23 and 30, 2026)."""
     held = congress.version_code(package_id)
     mine = [r for r in rows if held and r["version"] == held]
     if not display:
@@ -375,9 +382,34 @@ def title_for_text(display: str, rows: list[dict], package_id: str | None) -> st
     official = {title_key(r["title"]) for r in rows if "official" in r["type"].lower()}
     if title_key(display) in official or not any(_is_short(r) for r in mine):
         return display                                  # an official title ("An act to ...") describes the whole text
-    if not renamed_on_floor(display, [r["title"] for r in mine]):
-        return display
+    if not any(_names_bill(r) for r in mine) or not renamed_on_floor(display, [r["title"] for r in mine]):
+        return with_carried(display, rows, package_id)
     return _short_first(mine)
+
+
+def carried_title(title: str, rows: list[dict], package_id: str | None) -> str | None:
+    """An Act one chamber added to a bill that kept its own name, or None. H.R. 2290 is still the World War II Women's
+    Memorial Location Act, and a House amendment (EAH) added the Pandemic and All-Hazards Preparedness and Response Act of
+    2026. Found when an engrossed amendment (EAH, EAS) names only parts of the bill and none is ``title``; its first is
+    given when the text the bill is described from (package_id) has it too."""
+    held = congress.version_code(package_id)
+    mine = {title_key(r["title"]) for r in rows if held and r["version"] == held}
+    for v in ("EAH", "EAS"):
+        added = [r for r in rows if r["version"] == v and _is_short(r)]
+        if title and added and not any(_names_bill(r) for r in added) and title_key(added[0]["title"]) in mine \
+                and renamed_on_floor(title, [r["title"] for r in added]):
+            return added[0]["title"]
+    return None
+
+
+def with_carried(title: str, rows: list[dict], package_id: str | None) -> str:
+    c = carried_title(title, rows, package_id)
+    return T["carries"].format(title=title, act=c) if c else title
+
+
+def carries(title: str | None) -> bool:
+    """Whether a title is one with_carried wrote: the bill holds more than its name says."""
+    return T["carries"].split("{title}")[1].split("{act}")[0] in str(title or "")
 
 
 def floor_line_title(display: str, floor_title: str) -> str:
